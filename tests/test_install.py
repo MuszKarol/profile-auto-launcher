@@ -8,6 +8,10 @@ import pytest
 
 from launcher import install as ops
 
+# Taken at import, before the autouse fixture swaps it for a recorder, so the
+# one test about pip's own command line can call the real thing.
+REAL_PIP_INSTALL = ops._pip_install
+
 
 @pytest.fixture
 def fake_home(tmp_path, monkeypatch):
@@ -125,3 +129,108 @@ def _pump(root, ready, timeout: float = 5.0) -> None:
         root.update()
         time.sleep(0.02)
     root.update()
+
+
+# ── optional components ──────────────────────────────────────────────────
+
+
+def _pretend_missing(monkeypatch, *modules: str) -> None:
+    """Make `find_spec` report `modules` as not installed, the rest as present."""
+    import importlib.util
+
+    monkeypatch.setattr(
+        importlib.util, "find_spec", lambda name, *a: None if name in modules else object()
+    )
+
+
+def test_missing_components_are_the_ones_python_cannot_import(monkeypatch):
+    _pretend_missing(monkeypatch, "pystray", "keyring")
+    assert [c.module for c in ops.missing_components()] == ["pystray", "keyring"]
+
+
+def test_a_frozen_build_never_reports_a_missing_component(monkeypatch):
+    _pretend_missing(monkeypatch, "pystray", "PIL", "pynput", "keyring", "psutil")
+    monkeypatch.setattr(sys, "frozen", True, raising=False)
+    assert ops.missing_components() == []
+
+
+def test_the_plan_mentions_components_only_when_some_are_missing(monkeypatch, fake_home):
+    _pretend_missing(monkeypatch, "pynput")
+    assert "global hotkey" in " ".join(ops.plan(ops.Options()))
+    assert "components" not in " ".join(ops.plan(ops.Options(components=False)))
+    _pretend_missing(monkeypatch)
+    assert "components" not in " ".join(ops.plan(ops.Options()))
+
+
+def test_install_asks_pip_for_exactly_what_is_missing(monkeypatch, fake_home, no_pip):
+    installed: set[str] = set()
+    _pretend_missing(monkeypatch, "pystray", "PIL")
+
+    def fake_pip(requirements, log_line):
+        no_pip.append(list(requirements))
+        installed.update(requirements)
+        _pretend_missing(monkeypatch)  # pip worked: everything imports now
+        return True
+
+    monkeypatch.setattr(ops, "_pip_install", fake_pip)
+    notes = ops.install(
+        ops.Options(autostart=False, shortcut=False, sample_profiles=False, schema=False),
+        log_line=lambda _: None,
+    )
+    assert no_pip == [["pystray>=0.19", "Pillow>=10.0"]]
+    assert not any("Could not install" in note for note in notes)
+
+
+def test_a_failed_pip_leaves_a_note_with_the_command_to_try(monkeypatch, fake_home, no_pip):
+    _pretend_missing(monkeypatch, "keyring")
+    notes = ops.install(
+        ops.Options(autostart=False, shortcut=False, sample_profiles=False, schema=False),
+        log_line=lambda _: None,
+    )
+    assert no_pip == [["keyring>=24.0"]]
+    (note,) = [note for note in notes if "Could not install" in note]
+    assert "secrets" in note and '-m pip install "keyring>=24.0"' in note
+
+
+def test_components_can_be_left_out(monkeypatch, fake_home, no_pip):
+    _pretend_missing(monkeypatch, "keyring")
+    ops.install(
+        ops.Options(
+            autostart=False, shortcut=False, sample_profiles=False, schema=False, components=False
+        ),
+        log_line=lambda _: None,
+    )
+    assert no_pip == []
+
+
+def test_pip_runs_with_the_interpreter_that_runs_the_launcher(monkeypatch):
+    import subprocess
+
+    seen = {}
+
+    class FakeProcess:
+        stdout = iter(["Collecting pystray>=0.19\n", "noise\n", "Successfully installed x\n"])
+
+        def wait(self):
+            return 0
+
+    def fake_popen(command, **kwargs):
+        seen["command"] = command
+        return FakeProcess()
+
+    monkeypatch.setattr(subprocess, "Popen", fake_popen)
+    lines: list[str] = []
+    assert REAL_PIP_INSTALL(["pystray>=0.19"], lines.append) is True
+    assert seen["command"][:4] == [sys.executable, "-m", "pip", "install"]
+    assert lines == ["  Collecting pystray>=0.19", "  Successfully installed x"]
+
+
+def test_components_match_the_full_extra_in_pyproject():
+    tomllib = pytest.importorskip("tomllib")
+    from pathlib import Path
+
+    pyproject = Path(ops.__file__).resolve().parents[2] / "pyproject.toml"
+    full = tomllib.loads(pyproject.read_text(encoding="utf-8"))["project"]["optional-dependencies"][
+        "full"
+    ]
+    assert sorted(full) == sorted(c.requirement for c in ops.COMPONENTS)

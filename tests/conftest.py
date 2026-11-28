@@ -29,6 +29,21 @@ def isolated_config(tmp_path, monkeypatch) -> Path:
     settings._cache = None
 
 
+@pytest.fixture(autouse=True)
+def no_pip(monkeypatch) -> list[list[str]]:
+    """Setup installs missing components with pip; no test may reach the
+    network or change the environment it runs in. Calls are recorded
+    instead, and a test that wants pip to "succeed" says so itself."""
+    calls: list[list[str]] = []
+
+    def fake(requirements, log_line):
+        calls.append(list(requirements))
+        return False
+
+    monkeypatch.setattr("launcher.install._pip_install", fake)
+    return calls
+
+
 @pytest.fixture
 def profiles_dir(isolated_config) -> Path:
     return isolated_config / "profiles"

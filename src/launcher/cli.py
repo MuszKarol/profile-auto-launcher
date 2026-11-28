@@ -305,7 +305,7 @@ def _cmd_install(args: argparse.Namespace) -> int:
     if args.uninstall:
         ops.uninstall()
         return 0
-    options = ops.Options(autostart=not args.no_autostart)
+    options = ops.Options(autostart=not args.no_autostart, components=not args.no_components)
     for note in ops.install(options):
         print(note)
     return 0
@@ -741,6 +741,11 @@ def build_parser() -> argparse.ArgumentParser:
     install_p.add_argument("--uninstall", action="store_true", help="Remove what setup created")
     install_p.add_argument("--cli", action="store_true", help="Run without opening a window")
     install_p.add_argument("--no-autostart", action="store_true", help="Skip the login entry")
+    install_p.add_argument(
+        "--no-components",
+        action="store_true",
+        help="Do not pip-install the missing optional components (tray, hotkey, secrets)",
+    )
     install_p.set_defaults(func=_cmd_install)
 
     edit_p = sub.add_parser("edit", help="Open a profile (or the profiles dir) in your editor")

@@ -6,6 +6,17 @@ All notable changes to this project are recorded here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- **Setup installs the optional components it finds missing.** The setup
+  window and `palaunch install --cli` check whether the system tray, global
+  hotkey, secrets and process-probe packages can be imported and, if not,
+  install them with pip into the Python the launcher runs on, so a plain
+  `pip install profile-auto-launcher` ends up with every feature working. A
+  package pip cannot install leaves a note with the command to try; the rest
+  of setup carries on. `--no-components` (or the checkbox under Options)
+  skips it, and a frozen build, which carries them all, never asks.
+
 ### Changed
 
 - **Messages no longer use long dashes.** Command-line output, notifications,

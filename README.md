@@ -23,12 +23,15 @@ Windows · Linux · macOS · Python 3.10+ · MIT
 | You are on | Do this |
 |---|---|
 | **Windows** | Run `palaunch-setup-<version>.exe` from the [latest release](https://github.com/MuszKarol/profile-auto-launcher/releases). Per-user, no administrator prompt. |
-| **Anything else** | `pip install "profile-auto-launcher[full]"` then `palaunch install` |
+| **Anything else** | `pip install profile-auto-launcher` then `palaunch install` |
 | **No Python at all** | Unpack the self-contained binary from a [release](https://github.com/MuszKarol/profile-auto-launcher/releases) and run `./palaunch install` |
 
-`palaunch install` copies the sample profiles, writes the editor schema, adds a
+`palaunch install` installs whatever optional components are missing (the
+system tray, the global hotkey, secrets and process probes, through pip into
+the same Python), copies the sample profiles, writes the editor schema, adds a
 menu entry and registers the login item. Add `--cli` to skip the window,
-`--uninstall` to undo it. Your profiles are never touched either way.
+`--no-components` to leave the packages alone, `--uninstall` to undo it. Your
+profiles are never touched either way.
 
 > Debian/Ubuntu need `sudo apt install python3-tk` for the windows. Without it
 > the command line still does everything.

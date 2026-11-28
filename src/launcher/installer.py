@@ -50,6 +50,7 @@ class _Installer:
         self.autostart = tk.BooleanVar(value=True)
         self.shortcut = tk.BooleanVar(value=True)
         self.samples = tk.BooleanVar(value=True)
+        self.components = tk.BooleanVar(value=True)
         self._show_welcome()
 
     # ── page plumbing ────────────────────────────────────────────────────
@@ -178,11 +179,16 @@ class _Installer:
                 wraplength=520,
             ).pack(fill="x", pady=(0, self.m.gap_lg))
 
-        for variable, label in (
+        choices = [
             (self.autostart, "Start the tray when I log in"),
             (self.shortcut, "Add a menu shortcut"),
             (self.samples, "Copy the sample profiles"),
-        ):
+        ]
+        # Only offered when there is something to install: a frozen build and
+        # a `[full]` install already have every component.
+        if ops.missing_components():
+            choices.insert(0, (self.components, "Install the missing components"))
+        for variable, label in choices:
             box = kit.checkbox(inner, label, variable=variable, bg=self.pal.panel)
             box.pack(anchor="w", pady=4)
 
@@ -204,6 +210,7 @@ class _Installer:
             autostart=bool(self.autostart.get()),
             shortcut=bool(self.shortcut.get()),
             sample_profiles=bool(self.samples.get()),
+            components=bool(self.components.get()),
         )
 
     def _start(self) -> None:
