@@ -10,6 +10,10 @@ closes it all again.
 
 Windows · Linux · macOS · Python 3.10+ · MIT
 
+<br>
+
+<img src="docs/screenshots/launcher.png" width="620" alt="The launcher: a search line over the Dev, Evening, Focus, Gaming and Work profiles, each with its icon, hotkey or trigger time, and a footer with Actions and Run">
+
 </div>
 
 ---
@@ -105,8 +109,16 @@ login.
   press Enter, and only Firefox opens — no profile needed.
 - Everything it starts is tracked, so `palaunch status` sees it and
   `palaunch stop "Quick launch"` closes it.
-- Monochrome on purpose — one accent, no colour coding, no emoji. Hierarchy
-  comes from weight and space, which is what keeps a dense window readable.
+- `Ctrl+K` opens the actions for the selected row: run, preview, edit, stop,
+  or the manager.
+- Quiet on purpose: neutral greys, one blue for what is selected or running,
+  red only for a step that failed, and no emoji. Hierarchy comes from weight
+  and space, which is what keeps a dense window readable.
+
+<p align="center">
+  <img src="docs/screenshots/launcher-preview.png" width="49%" alt="The launcher with the step preview open: the twelve steps of the Dev profile, each with an icon for its type">
+  <img src="docs/screenshots/launcher-run.png" width="31.6%" alt="A run in progress: a progress bar at 7 of 12, finished steps with their times, a skipped step, and a spinner on the step that is running">
+</p>
 
 ### The manager — `palaunch settings`, `Ctrl+,`, or the tray
 
@@ -117,6 +129,15 @@ login.
 | Sync     | Git repo **and** rsync mirror of the profiles directory | `sync [--mirror]` |
 | Activity | Past runs, per-step timings and failure rates, the log | `history` / `logs` |
 | Settings | Every option, the credential store, the paths, setup | `config set` / `secret` / `where` |
+
+<p align="center">
+  <img src="docs/screenshots/manager-profiles.png" width="80%" alt="The Profiles page: the profile list with icons, hotkeys, trigger times and step counts, and Edit, Stop, more and Run on the selected row">
+</p>
+
+<p align="center">
+  <img src="docs/screenshots/manager-activity.png" width="49%" alt="The Activity page: past runs as a table with a status mark, the profile, when it ran, steps that succeeded and how long it took">
+  <img src="docs/screenshots/manager-settings.png" width="49%" alt="The Settings page: appearance and behaviour options with switches and tabs, and logging, sync, secrets, hotkeys, files and setup folded under More">
+</p>
 
 ---
 
