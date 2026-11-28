@@ -22,6 +22,7 @@ only, shared by the launcher window, the manager and the profile editor.
 
 from __future__ import annotations
 
+import sys
 import tkinter as tk
 from collections.abc import Callable, Iterable, Sequence
 from dataclasses import dataclass
@@ -58,6 +59,88 @@ def show_window(window: tk.Misc, parent: tk.Misc | None) -> None:
     window.transient(parent)  # type: ignore[arg-type]
     window.grab_set()
     window.wait_window()
+
+
+def rounded_rect(
+    canvas: tk.Canvas, x1: float, y1: float, x2: float, y2: float, radius: float, **options
+) -> int:
+    """A rounded rectangle on a canvas — Tk has no border radius, so corners
+    are a smoothed polygon whose control points sit at the rectangle's edges."""
+    r = max(0.0, min(radius, (x2 - x1) / 2, (y2 - y1) / 2))
+    points = (
+        x1 + r, y1, x2 - r, y1, x2, y1, x2, y1 + r,
+        x2, y2 - r, x2, y2, x2 - r, y2, x1 + r, y2,
+        x1, y2, x1, y2 - r, x1, y1 + r, x1, y1,
+    )  # fmt: skip
+    options.setdefault("outline", options.get("fill", ""))
+    return canvas.create_polygon(points, smooth=True, splinesteps=12, **options)
+
+
+def draw_keys(
+    canvas: tk.Canvas,
+    keys: Sequence[str],
+    right: float,
+    middle: float,
+    pal: theme.Palette,
+    font: tuple,
+    measure: Callable[[tuple, str], int],
+    tags: str | tuple[str, ...] = (),
+) -> float:
+    """Key names as small filled caps, laid right to left ending at `right`.
+
+    Returns the left edge of the leftmost cap, so callers can keep placing
+    things before it.
+    """
+    x = right
+    for key in reversed(list(keys)):
+        width = max(20, measure(font, key) + 10)
+        rounded_rect(canvas, x - width, middle - 9, x, middle + 9, 4, fill=pal.keycap, tags=tags)
+        canvas.create_text(
+            x - width / 2, middle, text=key, fill=pal.muted, font=font, anchor="center", tags=tags
+        )
+        x -= width + 4
+    return x + 4
+
+
+def round_window_corners(window: tk.Misc, radius: int = 12) -> None:
+    """Round a borderless window's corners on Windows.
+
+    Windows 11 rounds framed windows by itself but ignores the corner
+    preference on a borderless tool window like the launcher, so the window
+    is clipped to a rounded region instead, again after every resize. Other
+    platforms keep square corners, which is the only fallback Tk can offer.
+    """
+    if sys.platform != "win32":
+        return
+    try:
+        import ctypes
+    except ImportError:
+        return
+
+    clipped: dict[str, tuple[int, int]] = {}
+
+    def clip(_event: tk.Event | None = None) -> None:
+        try:
+            # `wm frame` names the outer window Windows manages; `winfo_id` is
+            # only Tk's client area inside it.
+            hwnd = int(window.wm_frame(), 16)
+            width, height = window.winfo_width(), window.winfo_height()
+            # Setting a region raises another <Configure>; only a new size
+            # needs a new region, or the two would chase each other forever.
+            if width <= 1 or height <= 1 or clipped.get("size") == (width, height):
+                return
+            clipped["size"] = (width, height)
+            region = ctypes.windll.gdi32.CreateRoundRectRgn(
+                0, 0, width + 1, height + 1, 2 * radius, 2 * radius
+            )
+            # The window owns the region from here; it must not be freed.
+            ctypes.windll.user32.SetWindowRgn(hwnd, region, True)
+        except (AttributeError, OSError, ValueError, tk.TclError):
+            pass
+
+    window.update_idletasks()
+    clip()
+    window.bind("<Configure>", lambda event: clip() if event.widget is window else None, add="+")
 
 
 def ground_of(widget: tk.Misc, fallback: str = "") -> str:

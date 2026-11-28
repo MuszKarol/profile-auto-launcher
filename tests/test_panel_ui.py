@@ -450,6 +450,91 @@ def test_the_hud_opens_with_no_profiles_at_all(gui):
         hud.root.destroy()
 
 
+def test_a_hud_row_carries_its_icon_hotkey_and_trigger_time(gui, write_profile):
+    from launcher.config import discover_profiles
+    from launcher.hud import _Hud
+
+    write_profile(
+        "dev",
+        "name: Dev\ntags: [code]\nhotkey: <ctrl>+<alt>+d\ntriggers:\n  - at: '09:00'\nsteps: []\n",
+    )
+    hud = gui.build(_Hud, discover_profiles(), execute=False)
+    try:
+        hud.root.update()
+        dev = hud.filtered[0]
+        assert (dev.icon, dev.keys, dev.when) == ("code", ("Ctrl", "Alt", "D"), "09:00")
+        assert hud.footer_info.cget("text") == "0 steps"
+    finally:
+        hud.root.destroy()
+
+
+def test_control_k_opens_the_actions_menu_not_a_stop(gui, write_profile, monkeypatch):
+    from launcher.config import discover_profiles
+    from launcher.hud import _Hud
+
+    write_profile("dev", "name: Dev\nsteps: []\n")
+    popped = []
+    monkeypatch.setattr("tkinter.Menu.tk_popup", lambda menu, x, y, entry="": popped.append(menu))
+    hud = gui.build(_Hud, discover_profiles(), execute=True)
+    try:
+        hud.root.update()
+        assert hud._show_actions() == "break"
+        assert len(popped) == 1
+        labels = [popped[0].entrycget(i, "label") for i in (0, 2, 3)]
+        assert labels == ["Run", "Edit profile", "Stop profile"]
+        assert hud.running is False  # nothing was stopped
+    finally:
+        hud.root.destroy()
+
+
+def test_the_run_view_lists_every_step_and_ticks_them_off(gui, write_profile):
+    from launcher.config import discover_profiles
+    from launcher.executor import StepResult
+    from launcher.hud import _Hud
+
+    write_profile(
+        "dev",
+        "name: Dev\nsteps:\n"
+        "  - {type: wait, name: first, seconds: 0}\n"
+        "  - {type: wait, name: second, seconds: 0}\n"
+        "  - {type: wait, name: third, seconds: 0, optional: true}\n",
+    )
+    profile = discover_profiles()[0]
+    hud = gui.build(_Hud, [profile], execute=True)
+    try:
+        hud.root.update()
+        hud.running = True
+        hud._build_progress(profile)
+        hud.root.update()
+        states = lambda: [row.state for row in hud.result_rows]  # noqa: E731
+        assert states() == ["running", "pending", "pending"]
+
+        hud._add_result_row(StepResult(profile.steps[0], True, duration=0.25))
+        assert states() == ["done", "running", "pending"]
+        assert hud.result_rows[0].detail == "0.2s"
+
+        hud._add_result_row(StepResult(profile.steps[1], False, "timed out after 5s"))
+        hud._add_result_row(StepResult(profile.steps[2], False, "boom"))
+        assert states() == ["done", "failed", "failed"]
+        assert [row.critical for row in hud.result_rows] == [False, True, False]
+        assert hud.result_rows[1].detail == "timeout"
+        assert hud.failed_count == 1  # the optional step does not count
+        assert hud.counter.cget("text") == "3 / 3"
+    finally:
+        hud.finished = True
+        hud.root.destroy()
+
+
+def test_profiles_get_an_icon_from_their_name_or_tags():
+    from launcher import icons
+
+    assert icons.for_profile("Dev") == "code"
+    assert icons.for_profile("Morning", ["meetings"]) == "briefcase"
+    assert icons.for_profile("Night", chosen="gamepad") == "gamepad"
+    assert icons.for_profile("Something else") == "layers"
+    assert icons.for_profile("Mine", chosen="not-an-icon") == "layers"
+
+
 def test_the_default_settings_action_reaches_open_panel():
     pytest.importorskip("tkinter")
     from launcher.hud import default_actions

@@ -8,6 +8,22 @@ All notable changes to this project are recorded here. The format follows
 
 ### Changed
 
+- **The launcher is redrawn.** Rows are one line each: an icon tile for the
+  profile (from its `icon:`, else guessed from its name and tags), its name,
+  and on the right only its hotkey as key caps or the time its trigger runs
+  it. The selected row is a rounded highlight, a running profile carries a
+  dot, the window has rounded corners on Windows, and the seven key hints are
+  now a footer with the step count, **Actions Ctrl+K** and **Run ⏎**.
+- **Ctrl+K opens the actions menu** (run, preview, edit, stop, manager)
+  instead of stopping the selected profile at once. Stop is in that menu.
+- **The step preview and run view list steps by name with a type icon.** The
+  run view shows every step up front, ticks each off with its time, marks the
+  one running with a spinner and a failed step that matters in red.
+- **One highlight colour and one danger colour.** The palette stays neutral
+  greys on a slightly lighter ground (`#111113`), with a blue `highlight` for
+  selection, running state and progress and a red `danger` for a failed step.
+  Captions are a step lighter (`#8b8b94`) so they pass 4.5:1 contrast.
+
 - **Every control is drawn in the palette.** Checkboxes, drop-downs and
   scrollbars no longer fall back to Tk's native widgets, which on Linux drew
   bevelled boxes and arrowed slabs. Buttons, fields and menus share one

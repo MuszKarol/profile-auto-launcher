@@ -1,14 +1,15 @@
 """Design tokens for the Tk surfaces: colours, fonts, spacing and radii.
 
-The palette is monochrome by design. There is one accent — pure white — and
-everything else is a step of grey between the window ground and the text on
-it, so hierarchy comes from contrast, weight and space rather than from hue.
-Dark is the default; `light` is the same system inverted, and `auto` follows
-the desktop preference.
+The palette is neutral by design. Buttons and text are steps of grey between
+the window ground and white, so hierarchy comes from contrast, weight and
+space. Two roles are allowed a hue, and only those two: `highlight`, which
+marks the selected item, what is running and how far a run has got, and
+`danger`, which marks a failed step. Dark is the default; `light` is the same
+system inverted, and `auto` follows the desktop preference.
 
-Because there is no colour to spend on meaning, status is carried by weight
-and tone: a failure is pure white and bold, ordinary success is body text, and
-anything skipped or inactive drops to the muted grey.
+Ordinary status still lives in the greys: a failure is pure white and bold in
+plain text, ordinary success is body text, and anything skipped or inactive
+drops to the muted grey.
 
 The font family matters more than it looks: a hard-coded "Segoe UI" does not
 exist outside Windows, so Tk silently substitutes something else.
@@ -49,31 +50,40 @@ class Palette:
     field_bg: str
     field_border: str
     shadow: str
+    keycap: str  # the fill behind a key name
+    highlight: str  # the one hue: selection, running, progress
+    danger: str  # a failed step's mark
 
+
+# The fields allowed to carry a hue. Everything else stays a neutral grey.
+SIGNAL_FIELDS = ("highlight", "danger")
 
 DARK = Palette(
     name="dark",
-    bg="#09090b",  # window ground
-    panel="#161618",  # cards and the side nav
-    panel_hover="#1c1c1e",  # inputs, buttons, anything interactive
-    panel_selected="#27272a",  # the row or tab you are on
-    elevated="#121212",  # dialogs and popovers
+    bg="#111113",  # window ground
+    panel="#151518",  # cards, footers and the side nav
+    panel_hover="#1a1a1e",  # inputs, buttons, anything interactive
+    panel_selected="#1d1d21",  # the row or tab you are on
+    elevated="#18181b",  # dialogs and popovers
     fg="#f4f4f5",
     muted="#a1a1aa",
-    faint="#71717a",  # captions and section labels
+    faint="#8b8b94",  # captions and section labels; 5.6:1 on the ground
     accent="#ffffff",
     accent_hover="#e4e4e7",
     on_accent="#000000",
-    border="#27272a",
+    border="#232327",
     border_strong="#3f3f46",
-    # No semantic hues: a failure is the brightest thing on screen, ordinary
+    # A failure in plain text is the brightest thing on screen, ordinary
     # success is body text, and anything skipped fades into the secondary tone.
     ok="#f4f4f5",
     err="#ffffff",
     warn="#a1a1aa",
-    field_bg="#1c1c1e",
-    field_border="#2e2e32",
+    field_bg="#1a1a1e",
+    field_border="#26262b",
     shadow="#000000",
+    keycap="#232328",
+    highlight="#5b9bf8",
+    danger="#f87171",
 )
 
 LIGHT = Palette(
@@ -97,7 +107,22 @@ LIGHT = Palette(
     field_bg="#ffffff",
     field_border="#d4d4d8",
     shadow="#d4d4d8",
+    keycap="#e4e4e7",
+    highlight="#2563eb",
+    danger="#dc2626",
 )
+
+
+def mix(colour: str, ground: str, amount: float) -> str:
+    """`colour` laid over `ground` at `amount` opacity, as one solid colour.
+
+    Tk has no alpha, so a tinted surface (the selected tile, a soft badge) is
+    worked out here once instead of being blended by the toolkit.
+    """
+    top = [int(colour.lstrip("#")[i : i + 2], 16) for i in (0, 2, 4)]
+    base = [int(ground.lstrip("#")[i : i + 2], 16) for i in (0, 2, 4)]
+    channels = (round(b + (t - b) * amount) for t, b in zip(top, base, strict=True))
+    return "#" + "".join(f"{value:02x}" for value in channels)
 
 
 @dataclass(frozen=True)
@@ -129,6 +154,20 @@ _UI_FAMILIES = {
     "windows": ("Segoe UI Variable Text", "Segoe UI", "Inter", "Tahoma"),
     "darwin": ("SF Pro Text", "Inter", "Helvetica Neue", "Lucida Grande"),
     "linux": ("Inter", "Cantarell", "Ubuntu", "Noto Sans", "DejaVu Sans"),
+}
+
+# Semibold and display cuts are separate families to Tk. When none is
+# installed, callers fall back to the UI family in bold.
+_SEMIBOLD_FAMILIES = {
+    "windows": ("Segoe UI Variable Text Semibold", "Segoe UI Semibold"),
+    "darwin": ("SF Pro Text Semibold",),
+    "linux": ("Inter SemiBold", "Inter Semi Bold"),
+}
+
+_DISPLAY_FAMILIES = {
+    "windows": ("Segoe UI Variable Display", "Segoe UI Variable Text", "Segoe UI"),
+    "darwin": ("SF Pro Display", "SF Pro Text"),
+    "linux": ("Inter Display", "Inter"),
 }
 
 _MONO_FAMILIES = {
@@ -165,6 +204,23 @@ def font_family() -> str:
         table = _UI_FAMILIES.get(PLATFORM, _UI_FAMILIES["linux"])
         _family_cache["ui"] = _first_installed(table, table[-1])
     return _family_cache["ui"]
+
+
+def semibold_font(pixels: int) -> tuple:
+    """A semibold font at `pixels` px, or the UI family in bold without one."""
+    if "semibold" not in _family_cache:
+        table = _SEMIBOLD_FAMILIES.get(PLATFORM, _SEMIBOLD_FAMILIES["linux"])
+        _family_cache["semibold"] = _first_installed(table, "")
+    family = _family_cache["semibold"]
+    return (family, -pixels) if family else (font_family(), -pixels, "bold")
+
+
+def display_family() -> str:
+    """The family for large text such as the launcher's search line."""
+    if "display" not in _family_cache:
+        table = _DISPLAY_FAMILIES.get(PLATFORM, _DISPLAY_FAMILIES["linux"])
+        _family_cache["display"] = _first_installed(table, font_family())
+    return _family_cache["display"]
 
 
 def mono_family() -> str:

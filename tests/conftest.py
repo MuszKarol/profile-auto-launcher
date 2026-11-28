@@ -111,8 +111,17 @@ def gui(tk_root):
 
     CI runs the Linux jobs under Xvfb so these tests actually execute there;
     everywhere else they skip instead of erroring.
+
+    Windows hold reference cycles (widgets bound to their owner's methods), so
+    a closed window's Tk variables and fonts wait for the cyclic collector.
+    Left to chance, that collection can run on a worker thread of the next
+    test, whose Tk call then blocks: the main thread is not in a main loop in
+    a test. Collecting here keeps it on the main thread.
     """
-    return _Gui(pytest.importorskip("tkinter"), tk_root)
+    import gc
+
+    yield _Gui(pytest.importorskip("tkinter"), tk_root)
+    gc.collect()
 
 
 @pytest.fixture

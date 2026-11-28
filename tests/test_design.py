@@ -1,8 +1,9 @@
 """The rules the interface is held to, checked rather than remembered.
 
-The palette is monochrome, the copy carries no emoji, and icons appear only
-where the design allows them. All three are easy to break by accident in a
-window nobody opened during review, so they are pinned here.
+The palette is neutral apart from its two signal colours, the copy carries no
+emoji, and icons appear only where the design allows them. All three are easy
+to break by accident in a window nobody opened during review, so they are
+pinned here.
 """
 
 from __future__ import annotations
@@ -18,8 +19,8 @@ from launcher import theme
 SOURCE = Path(theme.__file__).parent
 
 # The palette is built from Zinc-style neutrals, whose greys carry a few points
-# of blue (#a1a1aa and friends). Anything past that is a hue, and hues are what
-# this design has none of — the old accent spread 146.
+# of blue (#a1a1aa and friends). Anything past that is a hue, and only the
+# signal colours (`theme.SIGNAL_FIELDS`) are allowed one.
 MAX_CHANNEL_SPREAD = 12
 
 # Pictographs, symbols, dingbats, geometric shapes and the variation selector
@@ -45,19 +46,33 @@ def _channels(colour: str) -> tuple[int, int, int]:
 
 
 @pytest.mark.parametrize("palette", [theme.DARK, theme.LIGHT], ids=lambda p: p.name)
-def test_the_palette_is_monochrome(palette):
+def test_only_the_signal_colours_carry_a_hue(palette):
     for field, colour in vars(palette).items():
-        if field == "name":
+        if field == "name" or field in theme.SIGNAL_FIELDS:
             continue
         red, green, blue = _channels(colour)
         spread = max(red, green, blue) - min(red, green, blue)
         assert spread <= MAX_CHANNEL_SPREAD, f"{palette.name}.{field} = {colour} carries a hue"
 
 
+@pytest.mark.parametrize("palette", [theme.DARK, theme.LIGHT], ids=lambda p: p.name)
+def test_the_signal_colours_are_the_only_hues_and_stay_few(palette):
+    assert set(theme.SIGNAL_FIELDS) == {"highlight", "danger"}
+    for field in theme.SIGNAL_FIELDS:
+        red, green, blue = _channels(getattr(palette, field))
+        assert max(red, green, blue) - min(red, green, blue) > MAX_CHANNEL_SPREAD, field
+
+
+def test_mix_lays_one_colour_over_another():
+    assert theme.mix("#ffffff", "#000000", 0.5) == "#808080"
+    assert theme.mix("#5b9bf8", "#111113", 0) == "#111113"
+    assert theme.mix("#5b9bf8", "#111113", 1) == "#5b9bf8"
+
+
 def test_the_accent_is_white_on_black_in_the_dark_palette():
     assert theme.DARK.accent == "#ffffff"
     assert theme.DARK.on_accent == "#000000"
-    assert theme.DARK.bg == "#09090b"
+    assert theme.DARK.bg == "#111113"
 
 
 def test_the_light_palette_inverts_the_same_system():
