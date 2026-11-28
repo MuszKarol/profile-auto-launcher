@@ -8,6 +8,15 @@ All notable changes to this project are recorded here. The format follows
 
 ### Changed
 
+- **The manager is redrawn to match the launcher.** A drawn side menu whose
+  selected page shows its icon in the highlight colour, with the launcher and
+  its hotkey at the bottom; page titles without a line of explanation; rounded
+  cards, buttons, fields and tabs; switches instead of checkboxes. Profiles
+  carry their actions (edit, stop, more, Run) on the selected row instead of a
+  bar of nine buttons, Launch shows what is running in a card, Activity lists
+  runs as a table ("Today 09:00", "7 / 7", "6.4s"), and Settings keeps
+  appearance and behaviour open while logging, sync targets, secrets,
+  hotkeys and files fold under "More".
 - **The launcher is redrawn.** Rows are one line each: an icon tile for the
   profile (from its `icon:`, else guessed from its name and tags), its name,
   and on the right only its hotkey as key caps or the time its trigger runs

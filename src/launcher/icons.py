@@ -119,6 +119,18 @@ ICONS: dict[str, list[tuple]] = {
     ],
     "chevron-down": [("line", 7, 10, 12, 15, 17, 10)],
     "chevron-right": [("line", 10, 7, 15, 12, 10, 17)],
+    "chevron-up": [("line", 7, 14, 12, 9, 17, 14)],
+    "dots": [("oval", 5, 11, 7, 13), ("oval", 11, 11, 13, 13), ("oval", 17, 11, 19, 13)],
+    "lock": [("rect", 5, 11, 19, 20), ("line", 8, 11, 8, 8, 10, 5, 14, 5, 16, 8, 16, 11)],
+    "bookmark": [("line", 6, 4, 18, 4, 18, 21, 12, 17, 6, 21, 6, 4)],
+    "keyboard": [
+        ("rect", 2, 6, 22, 18),
+        ("line", 6, 10, 7, 10),
+        ("line", 10, 10, 11, 10),
+        ("line", 14, 10, 15, 10),
+        ("line", 18, 10, 19, 10),
+        ("line", 8, 14, 16, 14),
+    ],
     # ── profiles: one shape per kind of working context ──
     "code": [("line", 8, 7, 3, 12, 8, 17), ("line", 16, 7, 21, 12, 16, 17)],
     "briefcase": [

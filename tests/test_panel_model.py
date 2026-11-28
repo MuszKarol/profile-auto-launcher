@@ -147,6 +147,29 @@ def test_paths_report_points_at_the_isolated_config(isolated_config):
     assert report["Window backend"]
 
 
+def test_run_rows_read_like_a_table(write_profile):
+    from datetime import datetime
+
+    from launcher.state import record_run
+
+    record_run("Dev", duration=6.42)
+    (row,) = model.run_rows(now=datetime.now())
+    assert row["profile"] == "Dev"
+    assert row["when"].startswith("Today ")
+    assert (row["steps"], row["time"], row["failed"]) == ("0 / 0", "6.4s", False)
+
+
+def test_when_text_names_the_day_simply():
+    from datetime import datetime
+
+    now = datetime(2026, 11, 28, 12, 0)
+    assert model.when_text(datetime(2026, 11, 28, 9, 5), now) == "Today 09:05"
+    assert model.when_text(datetime(2026, 11, 27, 21, 14), now) == "Yesterday 21:14"
+    assert model.when_text(datetime(2026, 11, 25, 10, 41), now) == "Wed 10:41"
+    assert model.when_text(datetime(2026, 11, 3, 18, 30), now) == "03 Nov 18:30"
+    assert model.when_text(None, now) == ""
+
+
 def test_profile_rows_describe_what_is_on_disk(write_profile):
     write_profile(
         "dev",
