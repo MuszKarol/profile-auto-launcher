@@ -290,7 +290,7 @@ def _register_shortcut(exe: Path, icon: Path, log_line) -> None:
     if PLATFORM == "darwin":
         # macOS wants an .app bundle; a frozen binary is not one, so the
         # honest thing is to say the menu entry was skipped.
-        log_line("menu entry skipped on macOS — run `palaunch tray` or use the login item")
+        log_line("menu entry skipped on macOS: run `palaunch tray` or use the login item")
         return
     entry = directory / DESKTOP_FILE
     entry.write_text(_desktop_entry(exe, icon, autostart=False), encoding="utf-8")
@@ -308,7 +308,7 @@ def install(options: Options | None = None, log_line=print) -> list[str]:
     if options.sample_profiles:
         source = bundled("profiles")
         if source is None:
-            log_line("no sample profiles bundled — skipping")
+            log_line("no sample profiles bundled, skipping")
         else:
             count = _copy_tree(source, profiles_dir(), log_line)
             log_line(f"sample profiles: {count} copied into {profiles_dir()}")
@@ -381,6 +381,6 @@ def uninstall(log_line=print, remove_program: bool = False) -> list[str]:
         removed.append(str(path))
     if remove_program and is_frozen():
         directory = Path(sys.executable).parent
-        log_line(f"the program itself is still in {directory} — delete it when it is not running")
+        log_line(f"the program itself is still in {directory}; delete it when it is not running")
     log_line(f"profiles kept in {profiles_dir()}")
     return removed

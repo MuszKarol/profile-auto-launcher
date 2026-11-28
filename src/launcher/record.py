@@ -163,12 +163,12 @@ def to_yaml(name: str, candidates: list[Candidate], description: str = "") -> st
         "steps": steps,
     }
     header = (
-        "# Recorded by `palaunch record`. Paths are whatever was running —\n"
+        "# Recorded by `palaunch record`. Paths are whatever was running;\n"
         "# review them, drop what you don't want, and add url/env steps.\n"
     )
     body = yaml.safe_dump(document, sort_keys=False, allow_unicode=True, width=100)
     if not steps:
-        body += "\n# Nothing was recorded — start the apps *after* the recording begins.\n"
+        body += "\n# Nothing was recorded. Start the apps *after* the recording begins.\n"
     return header + body
 
 

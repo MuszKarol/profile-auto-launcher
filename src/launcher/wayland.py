@@ -432,6 +432,6 @@ def apply(spec: dict[str, Any], pid: int | None, match: str) -> str:
         )
     raise WindowError(
         f"unsupported Wayland compositor "
-        f"({os.environ.get('XDG_CURRENT_DESKTOP', 'unknown')}) — "
+        f"({os.environ.get('XDG_CURRENT_DESKTOP', 'unknown')}): "
         "sway, Hyprland and KWin are supported"
     )

@@ -61,12 +61,12 @@ def run_tray(
     try:
         import pystray
     except ImportError:
-        print("[tray] pystray/Pillow not installed — run `pip install .[tray]`")
+        print("[tray] pystray/Pillow not installed. Run `pip install .[tray]`")
         return
     try:
         image = _icon_image()
     except ImportError:
-        print("[tray] Pillow not installed — run `pip install .[tray]`")
+        print("[tray] Pillow not installed. Run `pip install .[tray]`")
         return
 
     get_profiles: Callable[[], list[Profile]] = (

@@ -46,9 +46,9 @@ def _execute(
     failed = sum(1 for r in results if r.counts_as_failure)
     ok = len(results) - failed
     if failed == 0:
-        notify(f"{profile.name} — profile finished", f"All {ok} steps succeeded")
+        notify(f"{profile.name}: profile finished", f"All {ok} steps succeeded")
     else:
-        notify(f"{profile.name} — profile finished with errors", f"{ok} ok, {failed} failed")
+        notify(f"{profile.name}: profile finished with errors", f"{ok} ok, {failed} failed")
     return 0 if failed == 0 else 1
 
 
@@ -110,7 +110,7 @@ def _cmd_last(args: argparse.Namespace) -> int:
 
     name = load_state().get("last_profile")
     if not name:
-        print("No recorded runs yet — run a profile first.", file=sys.stderr)
+        print("No recorded runs yet. Run a profile first.", file=sys.stderr)
         return 1
     profile = find_profile(name)
     if profile is None:
@@ -147,7 +147,7 @@ def _cmd_stop(args: argparse.Namespace) -> int:
         print(f"{name}: {stopped} process(es) closed, {stubborn} survived")
         if stubborn:
             exit_code = 1
-        notify(f"{name} — stopped", f"{stopped} process(es) closed")
+        notify(f"{name}: stopped", f"{stopped} process(es) closed")
     return exit_code
 
 
@@ -180,7 +180,7 @@ def _cmd_status(_args: argparse.Namespace) -> int:
     if not active:
         print("No profile is currently running.")
     for name, running in active.items():
-        print(f"{name} — {len(running)} process(es)")
+        print(f"{name}: {len(running)} process(es)")
         for proc in running:
             print(f"    {proc.pid:>7}  {proc.label or proc.cmd[:50]}")
     state = load_state()
@@ -215,7 +215,7 @@ def _cmd_validate(args: argparse.Namespace) -> int:
         if prof.teardown:
             extras.append(f"{len(prof.teardown)} teardown step(s)")
         suffix = f" [{', '.join(extras)}]" if extras else ""
-        print(f"  valid    {path.name}: '{prof.name}' — {len(prof.steps)} steps{suffix}")
+        print(f"  valid    {path.name}: '{prof.name}', {len(prof.steps)} steps{suffix}")
     print(f"{len(paths) - errors}/{len(paths)} profiles valid.")
     if args.schema:
         from launcher import schema
@@ -349,7 +349,7 @@ def _cmd_tray(args: argparse.Namespace) -> int:
     setup(console=True)
     profiles = discover_profiles()
     if not profiles:
-        print("No profiles found — tray has nothing to launch.", file=sys.stderr)
+        print("No profiles found, so the tray has nothing to launch.", file=sys.stderr)
         return 1
 
     def execute(p: Profile) -> None:
@@ -357,11 +357,11 @@ def _cmd_tray(args: argparse.Namespace) -> int:
         failed = sum(1 for r in results if r.counts_as_failure)
         print(f"{p.name}: {len(results) - failed} ok, {failed} failed")
         status = "All steps succeeded" if failed == 0 else f"{failed} step(s) failed"
-        notify(f"{p.name} — profile finished", status)
+        notify(f"{p.name}: profile finished", status)
 
     def stop(p: Profile) -> None:
         _results, stopped, stubborn = stop_profile(p)
-        notify(f"{p.name} — stopped", f"{stopped} process(es) closed, {stubborn} survived")
+        notify(f"{p.name}: stopped", f"{stopped} process(es) closed, {stubborn} survived")
 
     def open_hud() -> None:
         # hotkey toggles: a second press closes an already-open HUD
@@ -421,7 +421,7 @@ def _cmd_logs(args: argparse.Namespace) -> int:
         print(log_path())
         return 0
     if not log_path().is_file():
-        print("No log file yet — run a profile first.", file=sys.stderr)
+        print("No log file yet. Run a profile first.", file=sys.stderr)
         return 1
     for line in tail(args.lines):
         print(line)
@@ -490,14 +490,14 @@ def _cmd_record(args: argparse.Namespace) -> int:
         else profiles_dir() / f"{name.lower().replace(' ', '-')}.yaml"
     )
     if path.exists() and not args.force:
-        print(f"{path} already exists — pass --force to overwrite.", file=sys.stderr)
+        print(f"{path} already exists. Pass --force to overwrite.", file=sys.stderr)
         return 1
 
-    print(f"Recording for {args.duration:.0f}s — open the apps you want in '{name}'.")
+    print(f"Recording for {args.duration:.0f}s. Open the apps you want in '{name}'.")
     print("  Ctrl+C stops early and keeps what was captured.\n")
 
     def tick(remaining: float, found: int) -> None:
-        print(f"\r  {remaining:5.0f}s left — {found} app(s) captured", end="", flush=True)
+        print(f"\r  {remaining:5.0f}s left, {found} app(s) captured", end="", flush=True)
 
     candidates = record.observe(duration=args.duration, on_tick=tick)
     print()
@@ -587,7 +587,7 @@ def _cmd_secret(args: argparse.Namespace) -> int:
 
                 value = getpass.getpass(f"Value for '{args.name}': ")
             secrets.set_secret(args.name, value)
-            print(f"Stored '{args.name}' — use it as {{{{ secret.{args.name} }}}}")
+            print(f"Stored '{args.name}'. Use it as {{{{ secret.{args.name} }}}}")
             return 0
         if args.secret_cmd == "rm":
             secrets.delete(args.name)

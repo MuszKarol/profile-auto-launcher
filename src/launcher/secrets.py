@@ -21,7 +21,7 @@ def _backend():
     try:
         import keyring
     except ImportError as exc:  # pragma: no cover - depends on the environment
-        raise SecretError("keyring is not installed — run `pip install .[secrets]`") from exc
+        raise SecretError("keyring is not installed. Run `pip install .[secrets]`") from exc
     return keyring
 
 

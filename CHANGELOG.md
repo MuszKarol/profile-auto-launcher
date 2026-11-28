@@ -8,6 +8,10 @@ All notable changes to this project are recorded here. The format follows
 
 ### Changed
 
+- **Messages no longer use long dashes.** Command-line output, notifications,
+  log lines and the sample profiles' descriptions use a full stop, a comma or
+  a colon instead (`No log file yet. Run a profile first.`), and a test keeps
+  it that way.
 - **The manager is redrawn to match the launcher.** A drawn side menu whose
   selected page shows its icon in the highlight colour, with the launcher and
   its hotkey at the bottom; page titles without a line of explanation; rounded

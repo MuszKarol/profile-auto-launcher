@@ -101,6 +101,37 @@ def test_no_module_prints_a_decorative_glyph(module):
         assert not found, f"{module}:{node.lineno} contains {found}"
 
 
+def _docstrings(tree: ast.AST) -> set[int]:
+    kinds = (ast.Module, ast.ClassDef, ast.FunctionDef, ast.AsyncFunctionDef)
+    return {
+        id(node.body[0].value)
+        for node in ast.walk(tree)
+        if isinstance(node, kinds)
+        and node.body
+        and isinstance(node.body[0], ast.Expr)
+        and isinstance(node.body[0].value, ast.Constant)
+    }
+
+
+@pytest.mark.parametrize(
+    "module", sorted(path.name for path in SOURCE.glob("*.py")), ids=lambda name: name
+)
+def test_no_module_prints_a_long_dash(module):
+    """Messages use a full stop, a comma or a colon; docstrings may keep theirs."""
+    tree = ast.parse((SOURCE / module).read_text(encoding="utf-8"))
+    docs = _docstrings(tree)
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Constant) and isinstance(node.value, str) and id(node) not in docs:
+            assert "—" not in node.value, f"{module}:{node.lineno} prints an em dash"
+
+
+def test_the_shipped_profiles_describe_themselves_without_long_dashes():
+    for path in sorted((SOURCE.parents[1] / "profiles").glob("*.yaml")):
+        for line in path.read_text(encoding="utf-8").splitlines():
+            if line.startswith(("name:", "description:")):
+                assert "—" not in line, f"{path.name}: {line}"
+
+
 def test_the_shipped_profiles_carry_no_decorative_glyphs():
     for path in sorted((SOURCE.parents[1] / "profiles").glob("*.yaml")):
         assert not DECORATION.findall(path.read_text(encoding="utf-8")), path.name

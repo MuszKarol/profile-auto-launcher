@@ -451,7 +451,7 @@ def new_profile_dialog(parent: tk.Misc | None = None) -> Path | None:
 
 class _Editor(_Base):
     def __init__(self, path: Path, parent: tk.Misc | None = None) -> None:
-        super().__init__(parent, f"Edit profile — {path.name}", "1060x740")
+        super().__init__(parent, f"Edit profile: {path.name}", "1060x740")
         self.path = path
         self.data: dict[str, Any] = _read_raw(path) if path.is_file() else {"steps": []}
         self.data.setdefault("steps", [])
