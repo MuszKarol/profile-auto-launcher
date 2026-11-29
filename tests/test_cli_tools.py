@@ -238,21 +238,25 @@ def test_empty_recording_still_writes_an_explanatory_file(tmp_path):
 
 
 def test_observe_captures_a_process_that_starts_during_the_window(monkeypatch):
-    import threading
-    import time
-
     # The test spawns a Python child, which the real noise list filters out on
     # purpose; empty it so this test covers the observation loop itself.
     monkeypatch.setattr(record, "_NOISE", {})
     child: list[subprocess.Popen] = []
 
-    def spawn() -> None:
-        time.sleep(0.8)
-        child.append(subprocess.Popen([sys.executable, "-c", "import time;time.sleep(20)"]))
+    # Start the child right after the baseline snapshot, not after a fixed
+    # delay: without psutil a snapshot is a `tasklist` run, which on a busy
+    # runner can outlast the delay and put the child in the baseline.
+    real_snapshot = record._snapshot
 
-    threading.Thread(target=spawn).start()
+    def snapshot():
+        taken = real_snapshot()
+        if not child:
+            child.append(subprocess.Popen([sys.executable, "-c", "import time;time.sleep(20)"]))
+        return taken
+
+    monkeypatch.setattr(record, "_snapshot", snapshot)
     try:
-        candidates = record.observe(duration=3.0, poll=0.5)
+        candidates = record.observe(duration=1.5, poll=0.3)
         assert any(str(child[0].pid) == str(c.pid) for c in candidates)
     finally:
         if child:
