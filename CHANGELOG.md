@@ -6,83 +6,70 @@ All notable changes to this project are recorded here. The format follows
 
 ## [Unreleased]
 
+## [1.1.0rc1] - 2026-11-29
+
+Every window redrawn, installers for all three systems, and a setup that
+installs what it needs.
+
 ### Added
 
+- **Installers for macOS and Linux.** Each release carries a `.pkg` for Apple
+  silicon and Intel Macs and a `.deb` for Debian and Ubuntu next to the
+  Windows setup, all with Python and every optional component built in. The
+  `.pkg` copies the sample profiles for the signed-in user; the `.deb` adds a
+  menu entry with a Manager action.
 - **Setup installs the optional components it finds missing.** The setup
   window and `palaunch install --cli` check whether the system tray, global
   hotkey, secrets and process-probe packages can be imported and, if not,
-  install them with pip into the Python the launcher runs on, so a plain
-  `pip install profile-auto-launcher` ends up with every feature working. A
-  package pip cannot install leaves a note with the command to try; the rest
-  of setup carries on. `--no-components` (or the checkbox under Options)
-  skips it, and a frozen build, which carries them all, never asks.
+  install them with pip into the Python the launcher runs on. A package pip
+  cannot install leaves a note with the command to try; the rest of setup
+  carries on. `--no-components` (or the switch under Options) skips it, and a
+  frozen build, which carries them all, never asks.
+- `palaunch --version`.
 
 ### Changed
 
-- **Messages no longer use long dashes.** Command-line output, notifications,
-  log lines and the sample profiles' descriptions use a full stop, a comma or
-  a colon instead (`No log file yet. Run a profile first.`), and a test keeps
-  it that way.
-- **The manager is redrawn to match the launcher.** A drawn side menu whose
-  selected page shows its icon in the highlight colour, with the launcher and
-  its hotkey at the bottom; page titles without a line of explanation; rounded
-  cards, buttons, fields and tabs; switches instead of checkboxes. Profiles
-  carry their actions (edit, stop, more, Run) on the selected row instead of a
-  bar of nine buttons, Launch shows what is running in a card, Activity lists
-  runs as a table ("Today 09:00", "7 / 7", "6.4s"), and Settings keeps
-  appearance and behaviour open while logging, sync targets, secrets,
-  hotkeys and files fold under "More".
 - **The launcher is redrawn.** Rows are one line each: an icon tile for the
   profile (from its `icon:`, else guessed from its name and tags), its name,
   and on the right only its hotkey as key caps or the time its trigger runs
   it. The selected row is a rounded highlight, a running profile carries a
-  dot, the window has rounded corners on Windows, and the seven key hints are
-  now a footer with the step count, **Actions Ctrl+K** and **Run ⏎**.
+  dot, and the window has rounded corners on Windows. The footer shows the
+  step count, **Actions Ctrl+K** and **Run ⏎**.
 - **Ctrl+K opens the actions menu** (run, preview, edit, stop, manager)
-  instead of stopping the selected profile at once. Stop is in that menu.
+  instead of stopping the selected profile at once.
 - **The step preview and run view list steps by name with a type icon.** The
   run view shows every step up front, ticks each off with its time, marks the
   one running with a spinner and a failed step that matters in red.
-- **One highlight colour and one danger colour.** The palette stays neutral
-  greys on a slightly lighter ground (`#111113`), with a blue `highlight` for
-  selection, running state and progress and a red `danger` for a failed step.
-  Captions are a step lighter (`#8b8b94`) so they pass 4.5:1 contrast.
-
+- **The manager is redrawn to match.** A drawn side menu with the launcher and
+  its hotkey at the bottom; page titles without a line of explanation;
+  rounded cards, buttons, fields and tabs; switches instead of checkboxes.
+  Profiles carry their actions on the selected row instead of a bar of nine
+  buttons, Launch shows what is running in a card, Activity lists runs as a
+  table ("Today 09:00", "7 / 7", "6.4s"), and Settings keeps appearance and
+  behaviour open while the rest folds under "More".
+- **Neutral greys, one highlight colour and one danger colour.** A slightly
+  lighter ground (`#111113`), a blue `highlight` for selection, running state
+  and progress, and a red `danger` for a failed step. Captions are a step
+  lighter (`#8b8b94`) so they pass 4.5:1 contrast.
 - **Every control is drawn in the palette.** Checkboxes, drop-downs and
   scrollbars no longer fall back to Tk's native widgets, which on Linux drew
-  bevelled boxes and arrowed slabs. Buttons, fields and menus share one
-  height, brighten their outline on hover, and buttons fire on release.
-- **Lists are rows, not padded monospace text.** Profiles, launch results,
-  editor steps and secrets show a bold name, a quieter description, outlined
-  tags (`default`, a hotkey as `Ctrl+Alt+D`) and a count, with keyboard
-  navigation and an ellipsis instead of a clipped last letter.
-- **The manager breathes.** Page actions sit in the header, Sync shows its two
-  methods side by side, Settings puts each option's help under its name, and
-  the output pane opens by itself when there is something to read.
-- **The launcher shows progress.** A run shows a bar and "4 of 12", each step
-  is marked done, skipped or failed with an icon, and the shortcut hints are
-  keycaps.
+  bevelled boxes. Buttons fire on release and brighten on hover.
+- **Icons are drawn, not borrowed from a font.** `launcher.icons` draws an
+  outline set on a 24-unit grid for the navigation, buttons, step types and
+  profiles, in the palette's colour and the same on every system.
+- **No emoji and no long dashes.** Presets, sample profiles, the recorder,
+  the tray menu, notifications and command-line output are plain text, and
+  use a full stop, comma or colon where they had a dash. A profile's `icon:`
+  now names one of the drawn icons. `tests/test_design.py` fails the build if
+  a stray hue, emoji or long dash comes back.
+- **Releases are published on GitHub only.** The release workflow no longer
+  uploads to PyPI; the wheel is attached to the GitHub Release instead, and an
+  alpha, beta or release candidate is published as a pre-release. Linux builds
+  run on Ubuntu 22.04 so the binary also starts on Debian 12.
 
-- **The interface is monochrome.** Deep black ground (`#09090b`), cards a step
-  above it, white as the only accent — primary buttons are solid white with
-  black text — and two text tones over it. There are no semantic colours left,
-  so status is carried by weight and tone instead: a failure is the brightest
-  text on screen, ordinary success is body text, and anything skipped or
-  inactive drops to grey. The light palette is the same system inverted.
-- **Icons only where they mean something.** `launcher.icons` draws a small
-  outline set on a 24-unit grid — one per navigation entry, and one on the
-  buttons whose verb has a familiar shape (run, add, remove, move, open a
-  folder). Page headers carry none, since the navigation already shows it.
-  They are strokes on a canvas rather than an icon font, so they take the
-  palette's colour and look the same on Windows, macOS and Linux.
-- **No emoji, anywhere.** The wizard's presets, the sample profiles, the
-  recorder's output, the tray menu, the launcher's rows and every status line
-  are plain text: "running", "default", "failed", "skipped". A profile's
-  `icon:` key is still accepted so older files keep loading, but nothing draws
-  it. `tests/test_design.py` fails the build if a hue, a decorative glyph or an
-  emoji comes back.
-- The application mark is the window ground with the one accent on it: a black
-  rounded square holding a white prompt.
+### Fixed
+
+- `launcher.__version__` reported 0.1.0. It now follows the package version.
 
 ## [1.0.0] — 2026-09-07
 
@@ -222,7 +209,8 @@ rsync back where it belongs.
   system tray, hotkeys, the scheduler, lifecycle commands, the recorder,
   secrets, git sync and the graphical profile editor.
 
-[Unreleased]: https://github.com/MuszKarol/profile-auto-launcher/compare/v1.0.0...HEAD
+[Unreleased]: https://github.com/MuszKarol/profile-auto-launcher/compare/v1.1.0rc1...HEAD
+[1.1.0rc1]: https://github.com/MuszKarol/profile-auto-launcher/compare/v1.0.0...v1.1.0rc1
 [1.0.0]: https://github.com/MuszKarol/profile-auto-launcher/releases/tag/v1.0.0
 [0.3.0]: https://github.com/MuszKarol/profile-auto-launcher/releases/tag/v0.3.0
 [0.2.0]: https://github.com/MuszKarol/profile-auto-launcher/releases/tag/v0.2.0

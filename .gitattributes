@@ -1,0 +1,3 @@
+*.sh text eol=lf
+packaging/macos/postinstall text eol=lf
+packaging/linux/control text eol=lf

@@ -1,66 +1,81 @@
 # Releasing
 
 Cutting a release is one commit and one tag. `.github/workflows/release.yml`
-does the rest: tests, sdist + wheel, frozen binaries for four targets, the
-Windows installer, provenance attestations, PyPI upload and a GitHub Release
-with checksums.
+does the rest: tests, frozen binaries for four targets, an installer for each
+system, provenance attestations and a GitHub Release with checksums and
+written notes. Nothing is uploaded to PyPI.
 
 ```bash
-# 1. bump the version in pyproject.toml, move CHANGELOG's "Unreleased"
-#    heading to the new version, commit both
-git commit -am "Release 1.0.0"
+# 1. bump the version in pyproject.toml and src/launcher/__init__.py, move
+#    CHANGELOG's "Unreleased" entries under the new version, and optionally
+#    write docs/releases/<version>.md; commit
+git commit -am "Release 1.1.0"
 
-# 2. tag it — the tag must match the pyproject version or the run fails fast
-git tag v1.0.0
-git push origin main --tags
+# 2. tag it: the tag must match the pyproject version or the run fails fast
+git tag v1.1.0
+git push origin v1.1.0
 ```
 
 Watch the run under **Actions → Release**. Nothing is published until every
 build and test job has passed.
 
+## Pre-releases
+
+Give the version a PEP 440 suffix: `1.1.0a1` (alpha), `1.1.0b1` (beta) or
+`1.1.0rc1` (release candidate), and tag `v1.1.0rc1`. The release is then
+marked **Pre-release** on GitHub, so it never becomes *Latest*, and its notes
+open with a line saying it is for testing. The Debian package gets the version
+`1.1.0~rc1` so that the final `1.1.0` replaces it.
+
+## Release notes
+
+`packaging/release_notes.py` writes the title and the body:
+
+| Part | Comes from |
+|------|------------|
+| Title | the version: `Profile Auto Launcher 1.1.0`, `… 1.1.0 Release Candidate 1` |
+| Introduction | `docs/releases/<version>.md` if it exists, else the version's section of `CHANGELOG.md` |
+| Downloads | a table linking every installer and archive for this tag |
+| First launch | how to get past SmartScreen and Gatekeeper, left out once both platforms are signed |
+| Verify | the checksum and attestation commands |
+
+GitHub then appends the merged pull requests and a compare link. Preview the
+body before tagging:
+
+```bash
+python packaging/release_notes.py notes 1.1.0rc1 MuszKarol/profile-auto-launcher
+```
+
+Screenshots in `docs/releases/<version>.md` need full
+`raw.githubusercontent.com/.../v<version>/...` URLs: a release body does not
+resolve paths relative to the repository.
+
 ## Trying it without publishing
 
-**Actions → Release → Run workflow** with *dry run* left on builds and attests
-everything but skips both publish jobs. Use this after changing the workflow
-or the PyInstaller spec.
+**Actions → Release → Run workflow** builds, smoke-tests and attests
+everything but publishes nothing. The files are on the run's page under
+**Artifacts**. Use this after changing the workflow or the packaging.
 
 Locally:
 
 ```bash
-pip install build twine pyinstaller ".[full]"
-python -m build && python -m twine check dist/*
+pip install build pyinstaller ".[full]"
+python -m build
 pyinstaller packaging/palaunch.spec       # -> dist/palaunch, dist/palaunchw
 ```
 
-The Windows installer needs [Inno Setup](https://jrsoftware.org/isinfo.php)
-and the frozen binaries in `dist/`:
+Then the installer for the system you are on, from the binaries in `dist/`:
 
-```powershell
-iscc /DVersion=1.0.0 packaging\palaunch.iss   # -> dist-installer\palaunch-setup-1.0.0.exe
+```bash
+iscc /DVersion=1.1.0rc1 /DNumericVersion=1.1.0 packaging\palaunch.iss   # Windows, needs Inno Setup
+bash packaging/macos/build-pkg.sh 1.1.0rc1                                # macOS
+bash packaging/linux/build-deb.sh 1.1.0rc1                                # Debian, Ubuntu
 ```
 
 ## One-time setup
 
-### PyPI (Trusted Publishing)
-
-No API token is stored anywhere. PyPI verifies the workflow's OIDC identity
-instead, so a leaked repository secret cannot be used to publish.
-
-1. Create the project on PyPI (the first release can be uploaded manually, or
-   use [pending publishers](https://pypi.org/manage/account/publishing/) to
-   claim the name from CI directly).
-2. **Manage project → Publishing → Add a new publisher**:
-
-   | Field | Value |
-   |-------|-------|
-   | Owner | `MuszKarol` |
-   | Repository | `profile-auto-launcher` |
-   | Workflow | `release.yml` |
-   | Environment | `pypi` |
-
-3. In the repository, create an environment named `pypi`
-   (**Settings → Environments**). Adding required reviewers there turns the
-   upload into a manual approval gate.
+Nothing is required: the release job uses the workflow's own token. The
+sections below are optional.
 
 ### Attestations
 
@@ -114,14 +129,14 @@ call in the same step if you need it.
 
 ## What gets published
 
-| Artifact | Where |
-|----------|-------|
-| `profile_auto_launcher-<v>.tar.gz`, `…-py3-none-any.whl` | PyPI + the GitHub Release |
-| `palaunch-<v>-linux-x86_64.tar.gz` | GitHub Release |
-| `palaunch-<v>-macos-arm64.tar.gz`, `…-macos-x86_64.tar.gz` | GitHub Release |
-| `palaunch-<v>-windows-x86_64.zip` | GitHub Release |
-| `palaunch-setup-<v>.exe` (Inno Setup installer) | GitHub Release |
-| `SHA256SUMS.txt` | GitHub Release |
+| File | What it is |
+|------|------------|
+| `palaunch-setup-<v>.exe` | Windows installer (Inno Setup): Start Menu entry, login item, uninstaller |
+| `palaunch-<v>-macos-arm64.pkg`, `…-macos-x86_64.pkg` | macOS installer: `palaunch` in `/usr/local/bin`, sample profiles |
+| `palaunch-<v>-linux-x86_64.deb` | Debian/Ubuntu package: `/usr/bin/palaunch`, menu entry, icons |
+| `palaunch-<v>-windows-x86_64.zip`, `…-linux-x86_64.tar.gz`, `…-macos-*.tar.gz` | portable archives |
+| `profile_auto_launcher-<v>.tar.gz`, `…-py3-none-any.whl` | sdist and wheel, for `pip install` from a file |
+| `SHA256SUMS.txt` | checksums of everything above |
 
 Each archive carries both binaries (`palaunch` and the console-free
 `palaunchw`), the sample profiles, the example plugin, the README, the
@@ -134,7 +149,7 @@ window the Windows installer runs.
 - **Tag/version mismatch** — the `verify` job fails before anything is built.
   Fix `pyproject.toml`, delete the tag (`git push --delete origin v1.0.0`),
   re-tag.
-- **PyPI rejects the upload** — a version can never be re-uploaded. Bump to
-  the next patch version and tag again.
-- **A binary job fails** — the publish jobs depend on all of them, so nothing
+- **The release already exists** (a re-run after a partial failure): delete
+  it on GitHub, or with `gh release delete v1.1.0`, and re-run the job.
+- **A binary job fails** — the release job depends on all of them, so nothing
   is released. Fix and re-tag.

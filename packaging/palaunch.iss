@@ -1,6 +1,6 @@
 ; Inno Setup script — builds the Windows installer, palaunch-setup-<version>.exe.
 ;
-;   iscc /DVersion=1.0.0 packaging\palaunch.iss
+;   iscc /DVersion=1.1.0rc1 /DNumericVersion=1.1.0 packaging\palaunch.iss
 ;
 ; Expects the PyInstaller build to have produced dist\palaunch.exe and
 ; dist\palaunchw.exe first; the release workflow does both in order.
@@ -12,6 +12,11 @@
 #ifndef Version
   #define Version "0.0.0"
 #endif
+; The file properties Windows shows take digits only, so a pre-release such as
+; 1.1.0rc1 is passed in as 1.1.0 here.
+#ifndef NumericVersion
+  #define NumericVersion "0.0.0"
+#endif
 
 #define AppName "Profile Auto Launcher"
 #define Publisher "Karol Musz"
@@ -21,6 +26,9 @@
 AppId={{4E1C2E4A-9B1E-4C7D-9E2F-9B3D5A7C61B2}
 AppName={#AppName}
 AppVersion={#Version}
+VersionInfoVersion={#NumericVersion}
+VersionInfoProductTextVersion={#Version}
+VersionInfoTextVersion={#Version}
 AppPublisher={#Publisher}
 AppPublisherURL={#Url}
 AppSupportURL={#Url}/issues

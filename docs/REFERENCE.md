@@ -203,8 +203,9 @@ Other execution properties:
 - [x] Virtual desktops / Spaces via `workspace:` on every platform that
       exposes a way to do it
 - [x] Tests on Windows / Linux / macOS across Python 3.10–3.13
-- [x] Tagged releases: PyPI via Trusted Publishing, frozen binaries for four
-      targets, Sigstore provenance attestations — see [RELEASING.md](../RELEASING.md)
+- [x] Tagged releases on GitHub: installers for Windows, macOS and Linux,
+      frozen binaries for four targets, Sigstore provenance attestations; see
+      [RELEASING.md](../RELEASING.md)
 
 ### Known limits
 
@@ -562,16 +563,19 @@ with CPython — except on distributions that split it out. On Debian/Ubuntu
 that is `sudo apt install python3-tk`; without it the CLI still does
 everything, and says so instead of failing with an ImportError.
 
-### From PyPI
+### With pip
 
 ```bash
-pip install "profile-auto-launcher[full]"
+pip install "profile-auto-launcher[full] @ git+https://github.com/MuszKarol/profile-auto-launcher"
 ```
 
-### Frozen binary — no Python needed
+or the wheel attached to a [release](https://github.com/MuszKarol/profile-auto-launcher/releases).
 
-Every tagged release attaches self-contained binaries for Linux, Windows and
-both macOS architectures. Each archive holds `palaunch`, the console-free
+### Installers and frozen binaries: no Python needed
+
+Every tagged release attaches a Windows setup, a macOS `.pkg` for each
+architecture, a Debian/Ubuntu `.deb`, and self-contained archives for Linux,
+Windows and both macOS architectures. Each archive holds `palaunch`, the console-free
 `palaunchw`, the sample profiles and the example plugin.
 
 ```bash

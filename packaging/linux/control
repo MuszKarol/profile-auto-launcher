@@ -1,0 +1,17 @@
+Package: profile-auto-launcher
+Version: @VERSION@
+Architecture: amd64
+Maintainer: Karol Musz <MuszKarol@users.noreply.github.com>
+Installed-Size: @SIZE@
+Depends: libc6 (>= 2.35)
+Section: utils
+Priority: optional
+Homepage: https://github.com/MuszKarol/profile-auto-launcher
+Description: open a whole working context from one launcher
+ Profile Auto Launcher starts the apps, browser tabs, containers and
+ terminals of a working context from one YAML profile, and closes them
+ again with one command. It comes with a keyboard launcher, a manager
+ window, a system tray with global hotkeys, and a command line.
+ .
+ Run `palaunch install` once to copy the sample profiles and start the
+ launcher at login.
