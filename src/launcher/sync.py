@@ -79,7 +79,7 @@ def init(remote: str = "") -> str:
 
 def status() -> str:
     if not is_repo():
-        return "not a git repository — run `palaunch sync --init <remote-url>`"
+        return "not a git repository. Run `palaunch sync --init <remote-url>`"
     dirty = _git("status", "--short")
     remote = _git("remote", "get-url", "origin", check=False) or "(no remote)"
     branch = _git("rev-parse", "--abbrev-ref", "HEAD", check=False) or "(no commits)"
@@ -90,7 +90,7 @@ def status() -> str:
 def sync(message: str = "", push: bool = True) -> str:
     """Commit local changes, rebase onto the remote, push. Returns a summary."""
     if not is_repo():
-        raise SyncError("profiles directory is not a git repo — run with --init first")
+        raise SyncError("profiles directory is not a git repo. Run with --init first")
 
     steps: list[str] = []
     if _git("status", "--porcelain"):
@@ -105,7 +105,7 @@ def sync(message: str = "", push: bool = True) -> str:
 
     has_remote = "origin" in _git("remote", check=False).split()
     if not has_remote:
-        steps.append("no remote configured — local commit only")
+        steps.append("no remote configured, local commit only")
         return "; ".join(steps)
 
     branch = _git("rev-parse", "--abbrev-ref", "HEAD")
@@ -142,7 +142,7 @@ def mirror(target: str = "", pull: bool = False, delete: bool = True, dry_run: b
     destination = mirror_target(target)
     if not destination:
         raise SyncError(
-            "no mirror target — pass one, or set it with `palaunch config set sync_mirror <path>`"
+            "no mirror target. Pass one, or set it with `palaunch config set sync_mirror <path>`"
         )
     directory = profiles_dir()
     directory.mkdir(parents=True, exist_ok=True)

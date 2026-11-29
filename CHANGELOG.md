@@ -6,7 +6,47 @@ All notable changes to this project are recorded here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- **Setup installs the optional components it finds missing.** The setup
+  window and `palaunch install --cli` check whether the system tray, global
+  hotkey, secrets and process-probe packages can be imported and, if not,
+  install them with pip into the Python the launcher runs on, so a plain
+  `pip install profile-auto-launcher` ends up with every feature working. A
+  package pip cannot install leaves a note with the command to try; the rest
+  of setup carries on. `--no-components` (or the checkbox under Options)
+  skips it, and a frozen build, which carries them all, never asks.
+
 ### Changed
+
+- **Messages no longer use long dashes.** Command-line output, notifications,
+  log lines and the sample profiles' descriptions use a full stop, a comma or
+  a colon instead (`No log file yet. Run a profile first.`), and a test keeps
+  it that way.
+- **The manager is redrawn to match the launcher.** A drawn side menu whose
+  selected page shows its icon in the highlight colour, with the launcher and
+  its hotkey at the bottom; page titles without a line of explanation; rounded
+  cards, buttons, fields and tabs; switches instead of checkboxes. Profiles
+  carry their actions (edit, stop, more, Run) on the selected row instead of a
+  bar of nine buttons, Launch shows what is running in a card, Activity lists
+  runs as a table ("Today 09:00", "7 / 7", "6.4s"), and Settings keeps
+  appearance and behaviour open while logging, sync targets, secrets,
+  hotkeys and files fold under "More".
+- **The launcher is redrawn.** Rows are one line each: an icon tile for the
+  profile (from its `icon:`, else guessed from its name and tags), its name,
+  and on the right only its hotkey as key caps or the time its trigger runs
+  it. The selected row is a rounded highlight, a running profile carries a
+  dot, the window has rounded corners on Windows, and the seven key hints are
+  now a footer with the step count, **Actions Ctrl+K** and **Run ⏎**.
+- **Ctrl+K opens the actions menu** (run, preview, edit, stop, manager)
+  instead of stopping the selected profile at once. Stop is in that menu.
+- **The step preview and run view list steps by name with a type icon.** The
+  run view shows every step up front, ticks each off with its time, marks the
+  one running with a spinner and a failed step that matters in red.
+- **One highlight colour and one danger colour.** The palette stays neutral
+  greys on a slightly lighter ground (`#111113`), with a blue `highlight` for
+  selection, running state and progress and a red `danger` for a failed step.
+  Captions are a step lighter (`#8b8b94`) so they pass 4.5:1 contrast.
 
 - **Every control is drawn in the palette.** Checkboxes, drop-downs and
   scrollbars no longer fall back to Tk's native widgets, which on Linux drew

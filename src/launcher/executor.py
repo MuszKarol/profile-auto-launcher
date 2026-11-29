@@ -457,7 +457,7 @@ async def _run_nested_profile(step: Step, run: RunContext) -> StepResult:
     if failures:
         # Surface the first reason: otherwise a nested failure reads as a bare
         # count and you have to go digging through the log to learn why.
-        detail += f" — {failures[0].step.label}: {failures[0].detail}"
+        detail += f"; {failures[0].step.label}: {failures[0].detail}"
     return StepResult(step, not failures, detail)
 
 
@@ -467,7 +467,7 @@ async def _notify_step(step: Step, run: RunContext) -> StepResult:
     title = _value(step.title, run) or run.profile.name
     message = _value(step.message, run) or ""
     await asyncio.to_thread(notify, title, message)
-    return StepResult(step, True, run.scrub(f"{title} — {message}"[:200]))
+    return StepResult(step, True, run.scrub(f"{title}: {message}"[:200]))
 
 
 def _http_request(
@@ -726,7 +726,7 @@ async def _run_step(
 
     if not result.ok and step.on_failure:
         log.info(
-            "step %s failed — running %d compensation step(s)", step.label, len(step.on_failure)
+            "step %s failed, running %d compensation step(s)", step.label, len(step.on_failure)
         )
         recovery = await _execute_steps(step.on_failure, run, on_result)
         healed = sum(1 for r in recovery if r.counts_as_failure)
@@ -787,7 +787,7 @@ async def _execute_steps(
             return StepResult(
                 step,
                 True,
-                f"skipped — '{steps[blocked[0]].label}' failed",
+                f"skipped: '{steps[blocked[0]].label}' failed",
                 skipped=True,
             )
         if gate is None:
@@ -805,7 +805,7 @@ async def _execute_steps(
             for i in range(total):
                 if not done[i]:
                     result = StepResult(
-                        steps[i], False, "dependency cycle — step never became runnable"
+                        steps[i], False, "dependency cycle: step never became runnable"
                     )
                     results[i] = result
                     done[i] = True
@@ -885,7 +885,7 @@ def dry_run_profile(profile: Profile, steps: list[Step] | None = None) -> list[S
         if step.depends_on:
             detail += f" [after: {', '.join(step.depends_on)}]"
         if not step.enabled:
-            results.append(StepResult(step, True, f"disabled — would {detail}", skipped=True))
+            results.append(StepResult(step, True, f"disabled: would {detail}", skipped=True))
         else:
             results.append(StepResult(step, True, f"would {detail}"))
     return results
@@ -961,7 +961,7 @@ def run_profile(
     record_run(profile.name, results, duration)
     failed = sum(1 for r in results if r.counts_as_failure)
     log.info(
-        "profile '%s' finished in %.2fs — %d ok, %d failed",
+        "profile '%s' finished in %.2fs: %d ok, %d failed",
         profile.name,
         duration,
         len(results) - failed,
@@ -1010,7 +1010,7 @@ def format_result(res: StepResult) -> str:
     else:
         tag = "err" if res.step.optional else "ERR"
     timing = f" ({res.duration:.1f}s)" if res.duration >= 0.05 else ""
-    return f"[{tag}] {res.step.type}: {res.step.label} — {res.detail}{timing}"
+    return f"[{tag}] {res.step.type}: {res.step.label} · {res.detail}{timing}"
 
 
 def print_results(results: Iterable[StepResult]) -> None:

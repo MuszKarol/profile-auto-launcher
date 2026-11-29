@@ -272,7 +272,7 @@ def paths_report() -> list[tuple[str, str]]:
 
 def profile_rows() -> list[dict[str, Any]]:
     """One row per discovered profile, with live process counts folded in."""
-    from launcher import procs
+    from launcher import icons, procs
     from launcher.config import discover_profiles
 
     try:
@@ -285,12 +285,57 @@ def profile_rows() -> list[dict[str, Any]]:
             {
                 "name": profile.name,
                 "icon": profile.icon,
+                "glyph": icons.for_profile(profile.name, profile.tags, profile.icon),
+                "when": next((t.at for t in profile.triggers if t.at), ""),
                 "description": profile.description,
                 "steps": len(profile.steps),
                 "default": profile.default,
                 "hotkey": profile.hotkey,
                 "running": len(active.get(profile.name, [])),
                 "path": str(profile.source_path) if profile.source_path else "",
+            }
+        )
+    return rows
+
+
+def when_text(moment: Any, now: Any) -> str:
+    """'Today 09:00', 'Yesterday 21:14', 'Wed 10:41' or '03 Nov 18:30'."""
+    if moment is None:
+        return ""
+    days = (now.date() - moment.date()).days
+    clock = moment.strftime("%H:%M")
+    if days == 0:
+        return f"Today {clock}"
+    if days == 1:
+        return f"Yesterday {clock}"
+    if 1 < days < 7:
+        return f"{moment.strftime('%a')} {clock}"
+    return f"{moment.strftime('%d %b')} {clock}"
+
+
+def run_rows(limit: int = 30, now: Any = None) -> list[dict[str, Any]]:
+    """The run history as the Activity table shows it, most recent first."""
+    from datetime import datetime
+
+    from launcher.state import load_history
+
+    now = now or datetime.now()
+    rows = []
+    for record in load_history(limit=limit):
+        try:
+            moment = datetime.fromisoformat(str(record["ts"]))
+        except (KeyError, ValueError):
+            moment = None
+        ok, failed = int(record.get("ok", 0)), int(record.get("failed", 0))
+        total = len(record.get("steps") or []) or ok + failed + int(record.get("skipped", 0))
+        rows.append(
+            {
+                "profile": str(record.get("profile", "")),
+                "kind": str(record.get("kind", "run")),
+                "when": when_text(moment, now),
+                "steps": f"{ok} / {total}",
+                "time": f"{float(record.get('duration', 0)):.1f}s",
+                "failed": failed > 0,
             }
         )
     return rows
@@ -375,9 +420,13 @@ def launch_rows(query: str = "", limit: int = 40) -> list[dict[str, Any]]:
     The Launch page and the HUD answer the same question; this is the answer
     without a widget attached, so it can be tested.
     """
-    from launcher import apps, fuzzy
+    from launcher import apps, fuzzy, icons, procs
     from launcher.config import discover_profiles
 
+    try:
+        active = set(procs.active_profiles())
+    except Exception:  # a corrupt registry must not empty the list
+        active = set()
     query = query.strip()
     rows: list[dict[str, Any]] = []
     for profile in discover_profiles():
@@ -390,6 +439,10 @@ def launch_rows(query: str = "", limit: int = 40) -> list[dict[str, Any]]:
                 "name": profile.name,
                 "detail": profile.description or f"{len(profile.steps)} steps",
                 "rank": rank,
+                "icon": icons.for_profile(profile.name, profile.tags, profile.icon),
+                "hotkey": profile.hotkey,
+                "when": next((t.at for t in profile.triggers if t.at), ""),
+                "running": profile.name in active,
             }
         )
     rows.sort(key=lambda row: (-row["rank"], row["name"].lower()))
@@ -398,7 +451,18 @@ def launch_rows(query: str = "", limit: int = 40) -> list[dict[str, Any]]:
         for app in apps.search(query, limit=limit):
             if app.name.lower() in taken:
                 continue
-            rows.append({"kind": "app", "name": app.name, "detail": apps.describe(app), "rank": 0})
+            rows.append(
+                {
+                    "kind": "app",
+                    "name": app.name,
+                    "detail": apps.describe(app),
+                    "rank": 0,
+                    "icon": "window",
+                    "hotkey": "",
+                    "when": "",
+                    "running": False,
+                }
+            )
     return rows[:limit]
 
 

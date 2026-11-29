@@ -43,6 +43,41 @@ class Options:
     shortcut: bool = True
     sample_profiles: bool = True
     schema: bool = True
+    components: bool = True  # pip-install the optional packages that are missing
+
+
+@dataclass(frozen=True)
+class Component:
+    """An optional feature and the package that brings it."""
+
+    feature: str
+    module: str  # what `import` finds once it is installed
+    requirement: str  # what pip is asked for
+
+
+# What a plain `pip install profile-auto-launcher` leaves out. Kept in step
+# with the `full` extra in pyproject.toml; a test checks the two agree.
+COMPONENTS = (
+    Component("system tray", "pystray", "pystray>=0.19"),
+    Component("tray icon", "PIL", "Pillow>=10.0"),
+    Component("global hotkey", "pynput", "pynput>=1.7"),
+    Component("secrets", "keyring", "keyring>=24.0"),
+    Component("process probes", "psutil", "psutil>=5.9"),
+)
+
+
+def missing_components() -> list[Component]:
+    """The optional components this Python cannot import.
+
+    A frozen build carries all of them inside the binary and has no pip to
+    add more with, so it never reports anything missing.
+    """
+    if is_frozen():
+        return []
+    import importlib.util
+
+    importlib.invalidate_caches()
+    return [c for c in COMPONENTS if importlib.util.find_spec(c.module) is None]
 
 
 def is_frozen() -> bool:
@@ -144,6 +179,10 @@ def plan(options: Options) -> list[str]:
         lines.append(f"Copy palaunch to {options.target}")
     else:
         lines.append(f"Use the installed palaunch at {exe}")
+    missing = missing_components() if options.components else []
+    if missing:
+        features = ", ".join(component.feature for component in missing)
+        lines.append(f"Install the missing components with pip: {features}")
     if options.sample_profiles:
         lines.append(f"Copy the sample profiles into {profiles_dir()} (existing files are kept)")
     if options.schema:
@@ -290,17 +329,83 @@ def _register_shortcut(exe: Path, icon: Path, log_line) -> None:
     if PLATFORM == "darwin":
         # macOS wants an .app bundle; a frozen binary is not one, so the
         # honest thing is to say the menu entry was skipped.
-        log_line("menu entry skipped on macOS — run `palaunch tray` or use the login item")
+        log_line("menu entry skipped on macOS: run `palaunch tray` or use the login item")
         return
     entry = directory / DESKTOP_FILE
     entry.write_text(_desktop_entry(exe, icon, autostart=False), encoding="utf-8")
     log_line(f"menu entry {entry}")
 
 
+# pip prints a great deal; these are the lines that say what happened.
+_PIP_LINES = ("Collecting", "Successfully installed", "Requirement already", "ERROR", "Defaulting")
+
+
+def _pip_install(requirements: list[str], log_line) -> bool:
+    """Install `requirements` into the Python running this program.
+
+    The same interpreter, not whatever `pip` is first on `PATH`: otherwise the
+    packages land in another environment and the launcher still cannot import
+    them. pip falls back to a per-user install by itself when site-packages
+    is not writable, so no administrator rights are needed.
+    """
+    command = [
+        sys.executable,
+        "-m",
+        "pip",
+        "install",
+        "--disable-pip-version-check",
+        "--no-input",
+        "--progress-bar",
+        "off",
+        *requirements,
+    ]
+    try:
+        proc = subprocess.Popen(
+            command,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.STDOUT,
+            text=True,
+            creationflags=_NO_WINDOW,
+        )
+    except OSError as exc:
+        log_line(f"pip could not start: {exc}")
+        return False
+    assert proc.stdout is not None
+    for line in proc.stdout:
+        line = line.strip()
+        if line.startswith(_PIP_LINES) or "No module named pip" in line:
+            log_line(f"  {line}")
+    return proc.wait() == 0
+
+
+def _install_components(log_line) -> list[str]:
+    """Add the optional packages this Python is missing. Returns notes."""
+    missing = missing_components()
+    if not missing:
+        log_line("components: all present")
+        return []
+    log_line(f"installing {', '.join(c.requirement for c in missing)}")
+    _pip_install([c.requirement for c in missing], log_line)
+    still_missing = missing_components()
+    if not still_missing:
+        log_line("components installed")
+        return []
+    features = ", ".join(c.feature for c in still_missing)
+    command = " ".join(f'"{c.requirement}"' for c in still_missing)
+    log.warning("could not install %s", features)
+    return [
+        f"Could not install {features}; those features stay off. "
+        f"Try: {Path(sys.executable).name} -m pip install {command}"
+    ]
+
+
 def install(options: Options | None = None, log_line=print) -> list[str]:
     """Run the install. Returns the notes worth showing when it finishes."""
     options = options or Options()
     notes: list[str] = []
+    # Components first: the tray the autostart entry starts needs them.
+    if options.components:
+        notes += _install_components(log_line)
     exe = _install_binary(options, log_line)
     icon = _write_icon()
     log_line(f"icon {icon}")
@@ -308,7 +413,7 @@ def install(options: Options | None = None, log_line=print) -> list[str]:
     if options.sample_profiles:
         source = bundled("profiles")
         if source is None:
-            log_line("no sample profiles bundled — skipping")
+            log_line("no sample profiles bundled, skipping")
         else:
             count = _copy_tree(source, profiles_dir(), log_line)
             log_line(f"sample profiles: {count} copied into {profiles_dir()}")
@@ -381,6 +486,6 @@ def uninstall(log_line=print, remove_program: bool = False) -> list[str]:
         removed.append(str(path))
     if remove_program and is_frozen():
         directory = Path(sys.executable).parent
-        log_line(f"the program itself is still in {directory} — delete it when it is not running")
+        log_line(f"the program itself is still in {directory}; delete it when it is not running")
     log_line(f"profiles kept in {profiles_dir()}")
     return removed

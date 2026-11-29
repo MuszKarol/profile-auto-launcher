@@ -1,7 +1,7 @@
 # Composition example: this profile mostly reuses other profiles and shows the
 # step types that talk to the outside world (http, plugin).
 name: Evening
-description: Wind down — close work, run Focus, tell the house you're done
+description: Wind down, close work, run Focus, tell the house you're done
 tags: [routine, home]
 
 triggers:

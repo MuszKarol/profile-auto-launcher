@@ -22,6 +22,7 @@ only, shared by the launcher window, the manager and the profile editor.
 
 from __future__ import annotations
 
+import sys
 import tkinter as tk
 from collections.abc import Callable, Iterable, Sequence
 from dataclasses import dataclass
@@ -58,6 +59,88 @@ def show_window(window: tk.Misc, parent: tk.Misc | None) -> None:
     window.transient(parent)  # type: ignore[arg-type]
     window.grab_set()
     window.wait_window()
+
+
+def rounded_rect(
+    canvas: tk.Canvas, x1: float, y1: float, x2: float, y2: float, radius: float, **options
+) -> int:
+    """A rounded rectangle on a canvas — Tk has no border radius, so corners
+    are a smoothed polygon whose control points sit at the rectangle's edges."""
+    r = max(0.0, min(radius, (x2 - x1) / 2, (y2 - y1) / 2))
+    points = (
+        x1 + r, y1, x2 - r, y1, x2, y1, x2, y1 + r,
+        x2, y2 - r, x2, y2, x2 - r, y2, x1 + r, y2,
+        x1, y2, x1, y2 - r, x1, y1 + r, x1, y1,
+    )  # fmt: skip
+    options.setdefault("outline", options.get("fill", ""))
+    return canvas.create_polygon(points, smooth=True, splinesteps=12, **options)
+
+
+def draw_keys(
+    canvas: tk.Canvas,
+    keys: Sequence[str],
+    right: float,
+    middle: float,
+    pal: theme.Palette,
+    font: tuple,
+    measure: Callable[[tuple, str], int],
+    tags: str | tuple[str, ...] = (),
+) -> float:
+    """Key names as small filled caps, laid right to left ending at `right`.
+
+    Returns the left edge of the leftmost cap, so callers can keep placing
+    things before it.
+    """
+    x = right
+    for key in reversed(list(keys)):
+        width = max(20, measure(font, key) + 10)
+        rounded_rect(canvas, x - width, middle - 9, x, middle + 9, 4, fill=pal.keycap, tags=tags)
+        canvas.create_text(
+            x - width / 2, middle, text=key, fill=pal.muted, font=font, anchor="center", tags=tags
+        )
+        x -= width + 4
+    return x + 4
+
+
+def round_window_corners(window: tk.Misc, radius: int = 12) -> None:
+    """Round a borderless window's corners on Windows.
+
+    Windows 11 rounds framed windows by itself but ignores the corner
+    preference on a borderless tool window like the launcher, so the window
+    is clipped to a rounded region instead, again after every resize. Other
+    platforms keep square corners, which is the only fallback Tk can offer.
+    """
+    if sys.platform != "win32":
+        return
+    try:
+        import ctypes
+    except ImportError:
+        return
+
+    clipped: dict[str, tuple[int, int]] = {}
+
+    def clip(_event: tk.Event | None = None) -> None:
+        try:
+            # `wm frame` names the outer window Windows manages; `winfo_id` is
+            # only Tk's client area inside it.
+            hwnd = int(window.wm_frame(), 16)
+            width, height = window.winfo_width(), window.winfo_height()
+            # Setting a region raises another <Configure>; only a new size
+            # needs a new region, or the two would chase each other forever.
+            if width <= 1 or height <= 1 or clipped.get("size") == (width, height):
+                return
+            clipped["size"] = (width, height)
+            region = ctypes.windll.gdi32.CreateRoundRectRgn(
+                0, 0, width + 1, height + 1, 2 * radius, 2 * radius
+            )
+            # The window owns the region from here; it must not be freed.
+            ctypes.windll.user32.SetWindowRgn(hwnd, region, True)
+        except (AttributeError, OSError, ValueError, tk.TclError):
+            pass
+
+    window.update_idletasks()
+    clip()
+    window.bind("<Configure>", lambda event: clip() if event.widget is window else None, add="+")
 
 
 def ground_of(widget: tk.Misc, fallback: str = "") -> str:
@@ -127,6 +210,72 @@ class Kit:
     def fm(self, size: int = SIZE_SMALL) -> tuple:
         return (self.mono, size)
 
+    def px(self, pixels: int) -> tuple:
+        """The UI family at an exact pixel size (Tk reads negative as pixels)."""
+        return (self.font, -pixels)
+
+    def semi(self, pixels: int) -> tuple:
+        """Semibold at an exact pixel size, or bold where no semibold exists."""
+        return theme.semibold_font(pixels)
+
+    # ── drawn surfaces ───────────────────────────────────────────────────
+    def round_box(
+        self, parent: tk.Misc, fill: str, edge: str, radius: int = 10, ground: str | None = None
+    ) -> tk.Canvas:
+        """A canvas that paints itself as a rounded, outlined box.
+
+        Children packed inside it with a few pixels of padding sit on the box
+        and leave its corners showing. `box.colours` can be changed and
+        `box.repaint()` called, which is how a field shows its focus ring.
+        """
+        box = tk.Canvas(
+            parent,
+            bg=ground or ground_of(parent, self.pal.bg),
+            highlightthickness=0,
+            borderwidth=0,
+        )
+        box.colours = {"fill": fill, "edge": edge}  # type: ignore[attr-defined]
+
+        def paint(_event: tk.Event | None = None) -> None:
+            box.delete("box")
+            width, height = box.winfo_width(), box.winfo_height()
+            if width > 2 and height > 2:
+                colours = box.colours  # type: ignore[attr-defined]
+                rounded_rect(
+                    box, 0, 0, width - 1, height - 1, radius,
+                    fill=colours["fill"], outline=colours["edge"], tags="box",
+                )  # fmt: skip
+                box.tag_lower("box")
+
+        box.bind("<Configure>", paint, add="+")
+        box.repaint = paint  # type: ignore[attr-defined]
+        return box
+
+    def draw_tile(
+        self,
+        canvas: tk.Canvas,
+        x: float,
+        y: float,
+        size: int,
+        icon: str,
+        lit: bool = False,
+        ink: str | None = None,
+    ) -> None:
+        """The rounded square an icon sits in; tinted when it is the one in use."""
+        pal = self.pal
+        if lit:
+            fill = theme.mix(pal.highlight, pal.bg, 0.16)
+            edge = theme.mix(pal.highlight, pal.bg, 0.35)
+            colour = pal.highlight
+        else:
+            fill, edge, colour = pal.panel_hover, pal.field_border, ink or pal.muted
+        rounded_rect(
+            canvas, x, y, x + size, y + size, 6 if size < 30 else 7, fill=fill, outline=edge
+        )
+        glyph = 14 if size < 30 else 15
+        offset = (size - glyph) / 2
+        icons.paint(canvas, icon, x + offset, y + offset, glyph, colour)
+
     def measure(self, spec: tuple | str, text: str) -> int:
         """Pixel width of `text` in the font `spec`."""
         key = spec if isinstance(spec, tuple) else (spec,)
@@ -169,33 +318,36 @@ class Kit:
     def frame(self, parent: tk.Misc, bg: str | None = None, **kwargs) -> tk.Frame:
         return tk.Frame(parent, bg=bg or self.pal.bg, **kwargs)
 
-    def card(self, parent: tk.Misc, pad: int | None = None, bg: str | None = None) -> tk.Frame:
-        """A raised block with a hairline border — the panel's grouping unit."""
-        outer = tk.Frame(parent, bg=self.pal.border)
-        inner = tk.Frame(
-            outer,
-            bg=bg or self.pal.panel,
-            padx=self.m.pad if pad is None else pad,
-            pady=self.m.pad if pad is None else pad,
-        )
-        inner.pack(fill="both", expand=True, padx=1, pady=1)
+    def card(self, parent: tk.Misc, pad: int | None = None, bg: str | None = None) -> tk.Canvas:
+        """A rounded block with a hairline border: the grouping unit.
+
+        Fill it through `card.inner`; the card itself is only the outline.
+        """
+        pad = self.m.pad if pad is None else pad
+        fill = bg or self.pal.panel
+        outer = self.round_box(parent, fill, self.pal.border)
+        # 4 px keeps the inner frame clear of the rounded corners.
+        inner = tk.Frame(outer, bg=fill, padx=max(0, pad - 4), pady=max(0, pad - 4))
+        inner.pack(fill="both", expand=True, padx=4, pady=4)
         outer.inner = inner  # type: ignore[attr-defined]
         return outer
 
     def card_title(self, parent: tk.Misc, title: str, hint: str = "") -> tk.Frame:
-        """A card's own title and one line about it; returns the title row so
-        a button can sit at its right-hand end."""
+        """A card's own title and, optionally, one line about it; returns the
+        title row so a button can sit at its right-hand end."""
         ground = ground_of(parent, self.pal.panel)
         row = tk.Frame(parent, bg=ground)
         row.pack(fill="x")
-        self.label(row, title, bg=ground, size=SIZE_BODY, bold=True, anchor="w").pack(side="left")
+        tk.Label(row, text=title, bg=ground, fg=self.pal.fg, font=self.semi(14), anchor="w").pack(
+            side="left"
+        )
         if hint:
-            self.label(
+            tk.Label(
                 parent,
-                hint,
+                text=hint,
                 bg=ground,
                 fg=self.pal.muted,
-                size=SIZE_TINY,
+                font=self.px(12),
                 anchor="w",
                 justify="left",
                 wraplength=520,
@@ -241,27 +393,30 @@ class Kit:
         """
         ground = bg or self.pal.bg
         top = self.frame(parent, bg=ground)
-        top.pack(fill="x", anchor="w", pady=(0, self.m.gap_lg))
+        top.pack(fill="x", anchor="w", pady=(0, 16))
         actions = self.frame(top, bg=ground)
-        actions.pack(side="right", anchor="n")
+        actions.pack(side="right")
         text_box = self.frame(top, bg=ground)
         text_box.pack(side="left", fill="x", expand=True)
-        self.label(text_box, text, size=SIZE_TITLE, bold=True, bg=ground, anchor="w").pack(fill="x")
+        tk.Label(
+            text_box, text=text, bg=ground, fg=self.pal.fg, font=self.semi(20), anchor="w"
+        ).pack(fill="x")
         if hint:
-            self.label(
-                text_box, hint, size=SIZE_SMALL, fg=self.pal.muted, bg=ground, anchor="w"
+            tk.Label(
+                text_box, text=hint, bg=ground, fg=self.pal.muted, font=self.px(12), anchor="w"
             ).pack(fill="x", pady=(2, 0))
         return actions
 
     def section_label(self, parent: tk.Misc, text: str, bg: str | None = None) -> tk.Label:
-        widget = self.label(
+        """A group's name above its card, in sentence case."""
+        widget = tk.Label(
             parent,
-            text.upper(),
-            size=SIZE_TINY,
-            bold=True,
-            fg=self.pal.faint,
+            text=text,
+            font=self.semi(12),
+            fg=self.pal.muted,
             bg=bg or ground_of(parent, self.pal.bg),
             anchor="w",
+            padx=2,
         )
         widget.pack(fill="x", pady=(self.m.gap_lg, self.m.gap_sm))
         return widget
@@ -270,21 +425,19 @@ class Kit:
         """A field with a magnifier inside it. Returns the entry; its outline
         frame — the thing to pack — is `entry.field`."""
         pal = self.pal
-        field = tk.Frame(
-            parent,
-            bg=pal.field_bg,
-            highlightthickness=1,
-            highlightbackground=pal.field_border,
-            cursor="xterm",
-        )
-        glass = icons.draw(field, "search", 14, pal.faint, pal.field_bg)
-        glass.pack(side="left", padx=(FIELD_INSET + 4, 0))
-        entry = self.entry(field, "", width=width, mono=False, placeholder=placeholder)
-        entry.configure(highlightthickness=0)
+        field = self.round_box(parent, pal.field_bg, pal.field_border, radius=8)
+        field.configure(cursor="xterm")
+        inner = tk.Frame(field, bg=pal.field_bg)
+        inner.pack(fill="both", expand=True, padx=4, pady=4)
+        glass = icons.draw(inner, "search", 14, pal.faint, pal.field_bg)
+        glass.pack(side="left", padx=(6, 0))
+        entry = self.entry(inner, "", width=width, mono=False, placeholder=placeholder)
+        entry.configure(highlightthickness=0, borderwidth=4)
         entry.pack(side="left", fill="x", expand=True)
 
         def ring(colour: str) -> None:
-            field.configure(highlightbackground=colour)
+            field.colours["edge"] = colour  # type: ignore[attr-defined]
+            field.repaint()  # type: ignore[attr-defined]
 
         entry.bind("<FocusIn>", lambda _e: ring(pal.muted), add="+")
         entry.bind("<FocusOut>", lambda _e: ring(pal.field_border), add="+")
@@ -293,20 +446,17 @@ class Kit:
         entry.field = field  # type: ignore[attr-defined]
         return entry
 
-    def keycap(self, parent: tk.Misc, text: str, bg: str | None = None) -> tk.Frame:
-        """A key name in a hairline box — how shortcuts are shown."""
+    def keycap(self, parent: tk.Misc, text: str, bg: str | None = None) -> tk.Canvas:
+        """A shortcut as filled key caps: 'Ctrl+Alt+D' gives three."""
         ground = bg or ground_of(parent, self.pal.bg)
-        edge = tk.Frame(parent, bg=self.pal.border)
-        tk.Label(
-            edge,
-            text=text,
-            bg=ground,
-            fg=self.pal.muted,
-            font=self.f(SIZE_TINY),
-            padx=5,
-            pady=0,
-        ).pack(padx=1, pady=1)
-        return edge
+        keys = tuple(text.split("+")) if len(text) > 1 else (text,)
+        font = self.px(11)
+        width = sum(max(20, self.measure(font, key) + 10) for key in keys) + 4 * (len(keys) - 1)
+        caps = tk.Canvas(
+            parent, width=width, height=20, bg=ground, highlightthickness=0, borderwidth=0
+        )
+        draw_keys(caps, keys, width, 10, self.pal, font, self.measure)
+        return caps
 
     # ── buttons ──────────────────────────────────────────────────────────
     def button(
@@ -319,8 +469,8 @@ class Kit:
         icon: str = "",
         tip: str = "",
         **pack_kwargs,
-    ) -> tk.Frame:
-        """A button drawn from a frame and a label, with hover and press states.
+    ) -> tk.Canvas:
+        """A rounded button drawn on a canvas, with hover and press states.
 
         It fires on release, and only when the pointer is still over it — the
         way native buttons behave, so a press can be abandoned by dragging off.
@@ -337,64 +487,64 @@ class Kit:
                 (pal.accent_hover, pal.on_accent, pal.accent_hover),
             ),
             "ghost": (
-                (pal.panel_hover, pal.fg, pal.border),
+                (pal.panel_hover, pal.fg, pal.field_border),
                 (pal.panel_selected, pal.fg, pal.border_strong),
             ),
             "quiet": ((ground, pal.muted, ground), (pal.panel_hover, pal.fg, pal.panel_hover)),
             "danger": (
-                (pal.panel_hover, pal.err, pal.border),
-                (pal.panel_selected, pal.err, pal.border_strong),
+                (pal.panel_hover, pal.danger, pal.field_border),
+                (pal.panel_selected, pal.danger, pal.border_strong),
             ),
         }[kind]
+        font = self.semi(12) if kind == "primary" else self.px(12)
+        height = 32
+        state = {"text": text, "style": rest}
 
-        outer = tk.Frame(parent, bg=rest[2], cursor="hand2")
-        inner = tk.Frame(
-            outer,
-            bg=rest[0],
-            padx=7 if icon and not text else self.m.gap,
-            pady=self.m.control_pad_y,
+        canvas = tk.Canvas(
+            parent,
+            height=height,
+            bg=ground,
+            highlightthickness=0,
+            borderwidth=0,
             cursor="hand2",
         )
-        inner.pack(fill="both", expand=True, padx=1, pady=1)
-        glyph = None
-        if icon:
-            glyph = icons.draw(inner, icon, 14, rest[1], rest[0])
-            glyph.configure(cursor="hand2")
-            glyph.pack(side="left", padx=(0, 6) if text else 0)
-        caption = None
-        if text or not icon:
-            caption = tk.Label(
-                inner,
-                text=text,
-                bg=rest[0],
-                fg=rest[1],
-                font=self.f(SIZE_SMALL, bold=kind == "primary"),
-                padx=0,
-                pady=0,
-                cursor="hand2",
-            )
-            caption.pack(side="left")
-        parts = [w for w in (outer, inner, glyph, caption) if w is not None]
 
-        def paint(style: tuple[str, str, str]) -> None:
-            fill, ink, edge = style
-            outer.configure(bg=edge)
-            inner.configure(bg=fill)
-            if caption is not None:
-                caption.configure(bg=fill, fg=ink)
-            if glyph is not None:
-                icons.recolour(glyph, ink, fill)
+        def natural_width() -> int:
+            if not state["text"]:
+                return height
+            width = self.measure(font, state["text"]) + 24
+            return width + (20 if icon else 0)
+
+        def paint(style: tuple[str, str, str] | None = None) -> None:
+            if style is not None:
+                state["style"] = style
+            fill, ink, edge = state["style"]
+            canvas.delete("all")
+            width = max(canvas.winfo_width(), int(canvas.cget("width")))
+            if canvas.winfo_width() > 1:
+                width = canvas.winfo_width()
+            rounded_rect(canvas, 0, 0, width - 1, height - 1, 6, fill=fill, outline=edge)
+            # Content is centred, so a button stretched to fill keeps it balanced.
+            x = (width - natural_width()) / 2 + (12 if state["text"] else 9)
+            if icon:
+                icons.paint(canvas, icon, x, (height - 14) / 2, 14, ink)
+                x += 20
+            if state["text"]:
+                canvas.create_text(
+                    x, height / 2, text=state["text"], anchor="w", fill=ink, font=font
+                )
+
+        def set_text(value: str) -> None:
+            state["text"] = value
+            canvas.configure(width=natural_width())
+            paint()
 
         def pointer_inside() -> bool:
             try:
-                x, y = outer.winfo_pointerxy()
-                return outer.winfo_containing(x, y) in parts
+                x, y = canvas.winfo_pointerxy()
+                return canvas.winfo_containing(x, y) is canvas
             except (tk.TclError, KeyError):
                 return False
-
-        def on_leave(_event: tk.Event) -> None:
-            if not pointer_inside():
-                paint(rest)
 
         def on_release(_event: tk.Event) -> None:
             if pointer_inside():
@@ -403,18 +553,20 @@ class Kit:
             else:
                 paint(rest)
 
-        for widget in parts:
-            widget.bind("<Enter>", lambda _e: paint(hover))
-            widget.bind("<Leave>", on_leave)
-            widget.bind("<ButtonRelease-1>", on_release)
+        canvas.configure(width=natural_width())
+        canvas.bind("<Configure>", lambda _e: paint(), add="+")
+        canvas.bind("<Enter>", lambda _e: paint(hover))
+        canvas.bind("<Leave>", lambda _e: paint(rest))
+        canvas.bind("<ButtonRelease-1>", on_release)
+        paint()
         if tip:
-            self.tooltip(parts, tip)
-        outer.caption = caption  # type: ignore[attr-defined]
+            self.tooltip([canvas], tip)
+        canvas.caption = _Caption(set_text, lambda: state["text"]) if text else None  # type: ignore[attr-defined]
         if pack:
             options = {"side": "left", "padx": (0, self.m.gap_sm)}
             options.update(pack_kwargs)
-            outer.pack(**options)
-        return outer
+            canvas.pack(**options)
+        return canvas
 
     def tooltip(self, widgets: Sequence[tk.Misc], text: str) -> None:
         """A short label under the pointer after a moment's hover."""
@@ -587,26 +739,27 @@ class Kit:
         bg: str | None = None,
         variable: tk.BooleanVar | None = None,
     ) -> tk.Frame:
-        """A square check drawn in the palette, with its label beside it.
+        """An on/off switch drawn in the palette, with its label beside it.
 
-        Clicking the box or the text toggles it; so does Space when it has
-        the keyboard focus, which Tab gives it like any native checkbox.
+        Clicking the switch or the text toggles it; so does Space when it has
+        the keyboard focus, which Tab gives it like any native checkbox. The
+        name and `.var` are a checkbox's, so callers did not have to change.
         """
         pal = self.pal
         ground = bg or ground_of(parent, pal.bg)
         var = variable if variable is not None else tk.BooleanVar(value=value)
         holder = tk.Frame(parent, bg=ground, cursor="hand2", takefocus=1, highlightthickness=0)
-        size = 16
+        width, height = 30, 18
         box = tk.Canvas(
             holder,
-            width=size,
-            height=size,
+            width=width + 2,
+            height=height + 2,
             bg=ground,
             highlightthickness=0,
             borderwidth=0,
             cursor="hand2",
         )
-        box.pack(side="left", pady=2)
+        box.pack(side="left", pady=1)
         caption = None
         if text:
             caption = tk.Label(
@@ -614,44 +767,28 @@ class Kit:
                 text=text,
                 bg=ground,
                 fg=pal.fg,
-                font=self.f(SIZE_SMALL),
+                font=self.px(13),
                 padx=0,
                 pady=0,
                 cursor="hand2",
             )
-            caption.pack(side="left", padx=(self.m.gap_sm, 0))
+            caption.pack(side="left", padx=(10, 0))
         state = {"hover": False, "focus": False}
 
         def draw(*_args: object) -> None:
             try:
                 box.delete("all")
-                checked = bool(var.get())
+                on = bool(var.get())
             except tk.TclError:
                 return
-            if checked:
-                edge = pal.accent_hover if state["hover"] else pal.accent
-                box.create_rectangle(1, 1, size - 2, size - 2, fill=edge, outline=edge)
-                box.create_line(
-                    4,
-                    8.5,
-                    7,
-                    11.5,
-                    12,
-                    5,
-                    fill=pal.on_accent,
-                    width=2,
-                    capstyle="round",
-                    joinstyle="round",
-                )
+            if on:
+                track = theme.mix(pal.highlight, pal.fg, 0.15) if state["hover"] else pal.highlight
             else:
-                edge = (
-                    pal.muted
-                    if state["focus"]
-                    else (pal.border_strong if state["hover"] else pal.field_border)
-                )
-                box.create_rectangle(1, 1, size - 2, size - 2, fill=pal.field_bg, outline=edge)
-            if state["focus"] and checked:
-                box.create_rectangle(0, 0, size - 1, size - 1, outline=pal.muted)
+                track = pal.muted if state["hover"] else pal.border_strong
+            edge = pal.fg if state["focus"] else track
+            rounded_rect(box, 1, 1, width + 1, height + 1, height / 2, fill=track, outline=edge)
+            knob = width - 13 if on else 4
+            box.create_oval(knob, 4, knob + 12, 16, fill=pal.bg if on else pal.fg, outline="")
 
         def toggle(_event: tk.Event | None = None) -> str:
             var.set(not bool(var.get()))
@@ -766,48 +903,69 @@ class Kit:
         variable: tk.StringVar,
         command: Callable[[], None] | None = None,
     ) -> tk.Frame:
-        """A row of tabs in one outlined track — the modern shape of a radio group."""
+        """A row of tabs in one rounded track: the modern shape of a radio group."""
         pal = self.pal
-        edge = tk.Frame(parent, bg=pal.border)
-        holder = tk.Frame(edge, bg=pal.panel, padx=2, pady=2)
-        holder.pack(padx=1, pady=1)
-        buttons: dict[str, tk.Label] = {}
+        ground = ground_of(parent, pal.bg)
+        font = self.px(12)
+        chip = theme.mix(pal.fg, pal.panel_hover, 0.08)
+        spans: list[tuple[float, float, str, str]] = []  # x1, x2, label, value
+        x = 3.0
+        for label, value in options:
+            width = self.measure(font, label) + 24
+            spans.append((x, x + width, label, value))
+            x += width
+        height = 30
+        track = tk.Canvas(
+            parent,
+            width=int(x + 3),
+            height=height,
+            bg=ground,
+            highlightthickness=0,
+            borderwidth=0,
+            cursor="hand2",
+        )
+        state: dict[str, str | None] = {"hover": None}
 
-        def paint(value: str, key: str, hovering: bool = False) -> None:
-            chosen = key == value
-            buttons[key].configure(
-                bg=pal.panel_selected if chosen else pal.panel,
-                fg=pal.fg if chosen or hovering else pal.muted,
+        def paint() -> None:
+            track.delete("all")
+            rounded_rect(
+                track, 0, 0, x + 2, height - 1, 8, fill=pal.panel_hover, outline=pal.field_border
             )
+            current = variable.get()
+            for x1, x2, label, value in spans:
+                chosen = value == current
+                if chosen:
+                    rounded_rect(track, x1, 3, x2, height - 4, 6, fill=chip)
+                ink = pal.fg if chosen or value == state["hover"] else pal.muted
+                track.create_text((x1 + x2) / 2, height / 2, text=label, fill=ink, font=font)
+
+        def value_at(position: float) -> str | None:
+            return next((value for x1, x2, _l, value in spans if x1 <= position < x2), None)
 
         def select(value: str, notify: bool = True) -> None:
             variable.set(value)
-            for key in buttons:
-                paint(value, key)
+            paint()
             # The initial paint must not fire the callback: the page is still
             # being built, and the widgets it reads may not exist yet.
             if command is not None and notify:
                 command()
 
-        for label, value in options:
-            button = tk.Label(
-                holder,
-                text=label,
-                bg=pal.panel,
-                fg=pal.muted,
-                font=self.f(SIZE_SMALL),
-                padx=self.m.gap,
-                pady=self.m.control_pad_y - 2,
-                cursor="hand2",
-            )
-            button.pack(side="left")
-            button.bind("<Button-1>", lambda _e, v=value: select(v))
-            button.bind("<Enter>", lambda _e, v=value: paint(variable.get(), v, True))
-            button.bind("<Leave>", lambda _e, v=value: paint(variable.get(), v, False))
-            buttons[value] = button
-        edge.select = select  # type: ignore[attr-defined]
+        def click(event: tk.Event) -> None:
+            value = value_at(event.x)
+            if value is not None:
+                select(value)
+
+        def hover(event: tk.Event | None) -> None:
+            state["hover"] = value_at(event.x) if event is not None else None
+            paint()
+
+        track.bind("<Button-1>", click)
+        track.bind("<Motion>", hover)
+        track.bind("<Leave>", lambda _e: hover(None))
+        track.select = select  # type: ignore[attr-defined]
+        track.var = variable  # type: ignore[attr-defined]
         select(variable.get() or options[0][1], notify=False)
-        return edge
+        return track
 
     # ── read-only surfaces ───────────────────────────────────────────────
     def textbox(self, parent: tk.Misc, height: int = 12) -> tk.Text:
@@ -910,6 +1068,39 @@ class Kit:
             return self.label(parent, "palaunch", bg=ground, size=SIZE_TITLE, bold=True)
 
 
+class _Caption:
+    """Stands in for the label a button used to have, so `button.caption
+    .configure(text=…)` still changes what a drawn button says."""
+
+    def __init__(self, set_text: Callable[[str], None], get_text: Callable[[], str]) -> None:
+        self._set, self._get = set_text, get_text
+
+    def configure(self, **options: object) -> None:
+        if "text" in options:
+            self._set(str(options["text"]))
+
+    config = configure
+
+    def cget(self, key: str) -> str:
+        return self._get() if key == "text" else ""
+
+
+def elide_text(measure: Callable[[tuple, str], int], text: str, font: tuple, room: float) -> str:
+    """`text`, cut with an ellipsis so it fits `room` pixels in `font`."""
+    if room <= 0:
+        return ""
+    if measure(font, text) <= room:
+        return text
+    low, high = 0, len(text)
+    while low < high:
+        middle = (low + high + 1) // 2
+        if measure(font, text[:middle].rstrip() + "…") <= room:
+            low = middle
+        else:
+            high = middle - 1
+    return text[:low].rstrip() + "…"
+
+
 def _untrace(var: tk.Variable, trace: str) -> None:
     try:
         var.trace_remove("write", trace)
@@ -996,25 +1187,43 @@ class Scrollbar(tk.Canvas):
 
 
 @dataclass
+class RowAction:
+    """A button drawn on the selected row of a `RowList`."""
+
+    command: Callable[[], None]
+    label: str = ""
+    icon: str = ""
+    kind: str = "quiet"  # quiet | primary | danger
+
+
+@dataclass
 class ListRow:
     """One line of a `RowList`."""
 
     title: str
     detail: str = ""  # a second, quieter line
     meta: str = ""  # right-aligned, e.g. "12 steps"
-    tags: tuple[str, ...] = ()  # small outlined labels before the meta
+    tags: tuple[str, ...] = ()  # small filled labels before the meta
     lead: str = ""  # a fixed-width prefix, e.g. a step number
-    dimmed: bool = False  # drawn in the muted tone — a disabled step
+    dimmed: bool = False  # drawn in the muted tone: a disabled step
+    icon: str = ""  # a tile with this icon before the title
+    keys: tuple[str, ...] = ()  # a hotkey, drawn as key caps
+    when: str = ""  # a time, drawn after a clock
+    dot: bool = False  # a highlight dot after the title: running
+    note: str = ""  # a quiet word after the title, e.g. "Default"
+    actions: tuple[RowAction, ...] = ()  # on the selected row, in place of the right side
 
 
-class RowList(tk.Frame):
-    """A selectable, scrolling list of rows — title, detail, tags and meta.
+class RowList(tk.Canvas):
+    """A selectable, scrolling list of rows in a rounded card.
 
-    It replaces `tk.Listbox`, which can only show one font in one colour and
-    so turned every list into columns of padded monospace text. Keyboard use
+    It replaces `tk.Listbox`, which can only show one font in one colour.
+    Each row is drawn on its own canvas: an optional icon tile, a semibold
+    title, a quieter detail line, and on the right tags, key caps, a time and
+    a meta text, or the row's own buttons once it is selected. Keyboard use
     matches a listbox: click or Tab to focus, ↑/↓ to move, Enter or a double
-    click to activate. The selection API — `curselection`, `selection_set`,
-    `selection_clear`, `get` — is a listbox's too, so callers read the same.
+    click to activate. The selection API (`curselection`, `selection_set`,
+    `selection_clear`, `get`) is a listbox's too, so callers read the same.
     """
 
     def __init__(
@@ -1029,7 +1238,7 @@ class RowList(tk.Frame):
         height: int = 200,
     ) -> None:
         pal = kit.pal
-        super().__init__(parent, bg=pal.border)
+        super().__init__(parent, bg=ground_of(parent, pal.bg), highlightthickness=0, borderwidth=0)
         self.kit = kit
         self.pal = pal
         self.empty_text = empty
@@ -1037,20 +1246,21 @@ class RowList(tk.Frame):
         self.on_activate = on_activate
         self.mono_detail = mono_detail
         self.items: list[ListRow] = []
-        self.row_widgets: list[tk.Frame] = []
+        self.row_widgets: list[tk.Canvas] = []
         self.selected: int | None = None
         self.hovered: int | None = None
         self.focused = False
+        self.bind("<Configure>", self._paint_card, add="+")
 
         body = tk.Frame(self, bg=pal.panel)
-        body.pack(fill="both", expand=True, padx=1, pady=1)
+        body.pack(fill="both", expand=True, padx=4, pady=4)
         self.canvas = tk.Canvas(
             body, bg=pal.panel, highlightthickness=0, borderwidth=0, height=height, takefocus=1
         )
         self.bar = kit.scrollbar(body, self.canvas.yview, pal.panel)
-        self.bar.pack(side="right", fill="y", padx=(0, 3), pady=3)
+        self.bar.pack(side="right", fill="y", padx=(0, 2), pady=4)
         self.canvas.pack(side="left", fill="both", expand=True)
-        self.inner = tk.Frame(self.canvas, bg=pal.panel, pady=4)
+        self.inner = tk.Frame(self.canvas, bg=pal.panel, pady=2)
         self._window = self.canvas.create_window((0, 0), window=self.inner, anchor="nw")
         self.canvas.configure(yscrollcommand=self.bar.set)
         self.inner.bind(
@@ -1073,11 +1283,19 @@ class RowList(tk.Frame):
         self._bind_wheel(self.inner)
         self.set_rows([])
 
+    def _paint_card(self, _event: tk.Event | None = None) -> None:
+        self.delete("card")
+        width, height = self.winfo_width(), self.winfo_height()
+        if width > 2 and height > 2:
+            rounded_rect(
+                self, 0, 0, width - 1, height - 1, 10,
+                fill=self.pal.panel, outline=self.pal.border, tags="card",
+            )  # fmt: skip
+            self.tag_lower("card")
+
     # ── listbox-shaped API ───────────────────────────────────────────────
     def set_rows(self, rows: Sequence[ListRow], select: int | None = 0) -> None:
         """Replace every row. Selects `select` (clamped), or nothing if None."""
-        for widget in self.row_widgets:
-            widget.destroy()
         for child in self.inner.winfo_children():
             child.destroy()
         self.row_widgets = []
@@ -1090,8 +1308,8 @@ class RowList(tk.Frame):
                 text=self.empty_text,
                 bg=self.pal.panel,
                 fg=self.pal.faint,
-                font=self.kit.f(SIZE_SMALL),
-                pady=self.m_gap * 2,
+                font=self.kit.px(12),
+                pady=self.kit.m.gap * 2,
             )
             note.pack(fill="x")
             self._bind_wheel(note)
@@ -1123,10 +1341,10 @@ class RowList(tk.Frame):
         row = self.items[index]
         return " ".join(part for part in (row.title, row.detail, row.meta) if part)
 
-    def size(self) -> int:
+    def size(self) -> int:  # type: ignore[override]
         return len(self.items)
 
-    def move(self, delta: int) -> str:
+    def move(self, delta: int) -> str:  # type: ignore[override]
         if not self.items:
             return "break"
         current = self.selected if self.selected is not None else (-1 if delta > 0 else 0)
@@ -1147,87 +1365,144 @@ class RowList(tk.Frame):
         elif bottom > last * total:
             self.canvas.yview_moveto(max(0.0, (bottom + 4 - view) / total))
 
-    # ── internals ────────────────────────────────────────────────────────
-    @property
-    def m_gap(self) -> int:
-        return self.kit.m.gap
-
-    def _build_row(self, index: int, row: ListRow) -> tk.Frame:
-        kit, pal = self.kit, self.pal
-        frame = tk.Frame(self.inner, bg=pal.panel, padx=self.kit.m.gap, pady=7)
-        frame.pack(fill="x", padx=4)
-        bar = tk.Frame(frame, bg=pal.panel, width=2)
-        bar.place(x=-self.kit.m.gap + 2, rely=0.18, relheight=0.64)
-        frame.bar = bar  # type: ignore[attr-defined]
-        frame.tags = []  # type: ignore[attr-defined]
-
-        if row.lead:
-            lead = tk.Label(
-                frame,
-                text=row.lead,
-                bg=pal.panel,
-                fg=pal.faint,
-                font=kit.fm(SIZE_TINY),
-                width=3,
-                anchor="e",
-                padx=0,
-            )
-            lead.pack(side="left", anchor="n" if row.detail else "center", padx=(0, 10))
-        if row.meta:
-            tk.Label(
-                frame, text=row.meta, bg=pal.panel, fg=pal.faint, font=kit.f(SIZE_TINY), padx=0
-            ).pack(side="right", padx=(self.kit.m.gap_sm, 0))
-        for tag in reversed(row.tags):
-            edge = tk.Frame(frame, bg=pal.border_strong)
-            edge.pack(side="right", padx=(6, 0))
-            chip = tk.Label(
-                edge,
-                text=tag,
-                bg=pal.panel,
-                fg=pal.muted,
-                font=kit.f(SIZE_TINY),
-                padx=5,
-                pady=0,
-            )
-            chip.pack(padx=1, pady=1)
-            frame.tags.append((edge, chip))  # type: ignore[attr-defined]
-
-        text = tk.Frame(frame, bg=pal.panel)
-        text.pack(side="left", fill="x", expand=True)
-        title = tk.Label(
-            text,
-            bg=pal.panel,
-            fg=pal.faint if row.dimmed else pal.fg,
-            font=kit.f(SIZE_SMALL, bold=True),
-            anchor="w",
-            padx=0,
-            pady=0,
+    # ── drawing ──────────────────────────────────────────────────────────
+    def _build_row(self, index: int, row: ListRow) -> tk.Canvas:
+        canvas = tk.Canvas(
+            self.inner,
+            height=48 if row.detail else 40,
+            bg=self.pal.panel,
+            highlightthickness=0,
+            borderwidth=0,
         )
-        title.pack(fill="x")
-        kit.elide(title, row.title)
-        if row.detail:
-            detail = tk.Label(
-                text,
-                bg=pal.panel,
-                fg=pal.faint if row.dimmed else pal.muted,
-                font=kit.fm(SIZE_TINY) if self.mono_detail else kit.f(SIZE_TINY),
-                anchor="w",
-                padx=0,
-                pady=0,
+        canvas.pack(fill="x", padx=2, pady=(0, 2))
+        canvas.bind("<Configure>", lambda _e, i=index: self._paint(i))
+        canvas.bind("<Enter>", lambda _e, i=index: self._hover(i))
+        canvas.bind("<Leave>", lambda _e, i=index: self._unhover(i))
+        canvas.bind("<Button-1>", lambda _e, i=index: self._click(i))
+        canvas.bind("<Double-Button-1>", lambda _e, i=index: self._activate(i))
+        self._bind_wheel(canvas)
+        return canvas
+
+    def _paint(self, index: int | None) -> None:
+        if index is None or not 0 <= index < len(self.row_widgets):
+            return
+        kit, pal = self.kit, self.pal
+        canvas, row = self.row_widgets[index], self.items[index]
+        canvas.delete("all")
+        width, height = canvas.winfo_width(), int(canvas.cget("height"))
+        if width <= 1:
+            return
+        chosen = index == self.selected
+        ground = (
+            pal.panel_selected if chosen else pal.panel_hover if index == self.hovered else None
+        )
+        if ground is not None:
+            edge = pal.border_strong if chosen and self.focused else ground
+            rounded_rect(canvas, 0, 0, width - 1, height - 1, 8, fill=ground, outline=edge)
+        middle = height / 2
+        small = kit.px(12)
+
+        x = 10
+        if row.lead:
+            canvas.create_text(
+                x + 16, middle, text=row.lead, anchor="e", fill=pal.faint, font=kit.fm(SIZE_TINY)
             )
-            detail.pack(fill="x", pady=(1, 0))
-            kit.elide(detail, row.detail)
+            x += 26
+        if row.icon:
+            kit.draw_tile(canvas, x, middle - 13, 26, row.icon, lit=chosen)
+            x += 38
 
-        for widget in _descendants(frame):
-            if widget is bar:
-                continue
-            widget.bind("<Enter>", lambda _e, i=index: self._hover(i))
-            widget.bind("<Leave>", lambda _e, i=index: self._unhover(i))
-            widget.bind("<Button-1>", lambda _e, i=index: self._click(i))
-            widget.bind("<Double-Button-1>", lambda _e, i=index: self._activate(i))
-            self._bind_wheel(widget)
-        return frame
+        right = width - 10
+        if chosen and row.actions:
+            right = self._draw_actions(canvas, row.actions, right, middle, ground or pal.panel)
+        else:
+            if row.meta:
+                canvas.create_text(
+                    right, middle, text=row.meta, anchor="e", fill=pal.faint, font=small
+                )
+                right -= kit.measure(small, row.meta) + 12
+            if row.keys:
+                right = draw_keys(canvas, row.keys, right, middle, pal, kit.px(11), kit.measure)
+                right -= 10
+            if row.when:
+                canvas.create_text(
+                    right, middle, text=row.when, anchor="e", fill=pal.faint, font=small
+                )
+                right -= kit.measure(small, row.when) + 17
+                icons.paint(canvas, "clock", right, middle - 6, 12, pal.faint)
+                right -= 10
+            for tag in reversed(row.tags):
+                tag_width = kit.measure(kit.px(11), tag) + 12
+                rounded_rect(
+                    canvas, right - tag_width, middle - 9, right, middle + 9, 4, fill=pal.keycap
+                )
+                canvas.create_text(
+                    right - tag_width / 2, middle, text=tag, fill=pal.muted, font=kit.px(11)
+                )
+                right -= tag_width + 6
 
+        title_font = kit.semi(13)
+        note_room = kit.measure(small, row.note) + 10 if row.note else 0
+        room = right - x - 8 - (14 if row.dot else 0) - note_room
+        title = elide_text(kit.measure, row.title, title_font, room)
+        title_y = middle - 8 if row.detail else middle
+        ink = pal.faint if row.dimmed else pal.fg
+        canvas.create_text(x, title_y, text=title, anchor="w", fill=ink, font=title_font)
+        after = x + kit.measure(title_font, title) + 8
+        if row.dot:
+            canvas.create_oval(
+                after, title_y - 3, after + 6, title_y + 3, fill=pal.highlight, outline=""
+            )
+            after += 14
+        if row.note:
+            canvas.create_text(
+                after, title_y, text=row.note, anchor="w", fill=pal.faint, font=small
+            )
+        if row.detail:
+            detail_font = kit.fm(SIZE_TINY) if self.mono_detail else small
+            detail = elide_text(kit.measure, row.detail, detail_font, right - x - 8)
+            canvas.create_text(
+                x, middle + 9, text=detail, anchor="w",
+                fill=pal.faint if row.dimmed else pal.muted, font=detail_font,
+            )  # fmt: skip
+
+    def _draw_actions(
+        self,
+        canvas: tk.Canvas,
+        actions: Sequence[RowAction],
+        right: float,
+        middle: float,
+        ground: str,
+    ) -> float:
+        """The selected row's buttons, right to left; returns the space left."""
+        kit, pal = self.kit, self.pal
+        for number, action in enumerate(reversed(list(actions))):
+            font = kit.semi(12) if action.kind == "primary" else kit.px(12)
+            label_width = kit.measure(font, action.label) if action.label else 0
+            width = 28 if not action.label else label_width + 22 + (20 if action.icon else 0)
+            left = right - width
+            tag = f"action{number}"
+            if action.kind == "primary":
+                fill, ink = pal.accent, pal.on_accent
+            else:
+                fill, ink = ground, pal.danger if action.kind == "danger" else pal.muted
+            # Filled even when it matches the row, so the whole button takes the click.
+            rounded_rect(canvas, left, middle - 14, right, middle + 14, 6, fill=fill, tags=tag)
+            x = left + (11 if action.label else 7)
+            if action.icon:
+                icons.paint(canvas, action.icon, x, middle - 7, 14, ink, tags=tag)
+                x += 20
+            if action.label:
+                canvas.create_text(
+                    x, middle, text=action.label, anchor="w", fill=ink, font=font, tags=tag
+                )
+            canvas.tag_bind(tag, "<ButtonRelease-1>", lambda _e, a=action: a.command())
+            canvas.tag_bind(tag, "<Enter>", lambda _e: canvas.configure(cursor="hand2"))
+            canvas.tag_bind(tag, "<Leave>", lambda _e: canvas.configure(cursor=""))
+            right = left - 4
+        return right - 8
+
+    # ── behaviour ────────────────────────────────────────────────────────
     def _bind_wheel(self, widget: tk.Misc) -> None:
         def wheel(event: tk.Event) -> str:
             if self.bar.first > 0 or self.bar.last < 1:
@@ -1236,28 +1511,6 @@ class RowList(tk.Frame):
 
         for sequence in WHEEL_EVENTS:
             widget.bind(sequence, wheel)
-
-    def _paint(self, index: int | None) -> None:
-        if index is None or not 0 <= index < len(self.row_widgets):
-            return
-        pal = self.pal
-        frame = self.row_widgets[index]
-        chosen = index == self.selected
-        ground = (
-            pal.panel_selected
-            if chosen
-            else pal.panel_hover
-            if index == self.hovered
-            else pal.panel
-        )
-        for widget in _descendants(frame):
-            if widget is frame.bar:  # type: ignore[attr-defined]
-                continue
-            if any(widget is edge for edge, _chip in frame.tags):  # type: ignore[attr-defined]
-                continue
-            widget.configure(bg=ground)
-        mark = pal.accent if chosen and self.focused else pal.border_strong if chosen else ground
-        frame.bar.configure(bg=mark)  # type: ignore[attr-defined]
 
     def _select(self, index: int, notify: bool) -> None:
         previous, self.selected = self.selected, index
@@ -1274,14 +1527,6 @@ class RowList(tk.Frame):
             self._paint(index)
 
     def _unhover(self, index: int) -> None:
-        try:
-            x, y = self.winfo_pointerxy()
-            under = self.winfo_containing(x, y)
-        except (tk.TclError, KeyError):
-            under = None
-        frame = self.row_widgets[index] if index < len(self.row_widgets) else None
-        if frame is not None and under is not None and str(under).startswith(str(frame)):
-            return
         if self.hovered == index:
             self.hovered = None
             self._paint(index)

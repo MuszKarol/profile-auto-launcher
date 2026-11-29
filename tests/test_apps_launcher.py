@@ -162,8 +162,24 @@ def test_launch_rows_put_profiles_before_apps(fake_index, write_profile):
         "name": "Fire Drill",
         "detail": "0 steps",
         "rank": fuzzy.PREFIX,
+        "icon": "layers",
+        "hotkey": "",
+        "when": "",
+        "running": False,
     }
     assert [row["kind"] for row in rows[1:]] == ["app", "app"]
+    assert {row["icon"] for row in rows[1:]} == {"window"}
+
+
+def test_launch_rows_carry_what_a_row_draws(fake_index, write_profile):
+    from launcher import panel_model
+
+    write_profile(
+        "dev",
+        "name: Dev\ntags: [code]\nhotkey: <ctrl>+<alt>+d\ntriggers:\n  - at: '09:00'\nsteps: []\n",
+    )
+    (row,) = panel_model.launch_rows("")
+    assert (row["icon"], row["hotkey"], row["when"]) == ("code", "<ctrl>+<alt>+d", "09:00")
 
 
 def test_launch_rows_with_no_query_list_only_profiles(fake_index, write_profile):

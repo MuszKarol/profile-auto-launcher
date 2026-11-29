@@ -32,7 +32,7 @@ def run_hotkey(
     try:
         from pynput import keyboard
     except ImportError:
-        print("[hotkey] pynput not installed — run `pip install .[hotkey]`")
+        print("[hotkey] pynput not installed. Run `pip install .[hotkey]`")
         return None
 
     def fire(action: Callable[[], None]) -> Callable[[], None]:
@@ -48,7 +48,7 @@ def run_hotkey(
         if not binding:
             continue
         if binding in bindings:
-            log.warning("hotkey %s is already bound — ignoring the duplicate", binding)
+            log.warning("hotkey %s is already bound, ignoring the duplicate", binding)
             continue
         bindings[binding] = fire(action)
 
@@ -59,7 +59,7 @@ def run_hotkey(
         except ValueError as exc:
             # GlobalHotKeys parses every combination up front, so one bad
             # string takes the whole map down; retry with just the launcher key.
-            log.error("invalid hotkey combination (%s) — falling back to %s", exc, combo)
+            log.error("invalid hotkey combination (%s), falling back to %s", exc, combo)
             try:
                 with keyboard.GlobalHotKeys({combo: fire(on_trigger)}) as listener:
                     listener.join()

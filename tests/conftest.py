@@ -29,6 +29,21 @@ def isolated_config(tmp_path, monkeypatch) -> Path:
     settings._cache = None
 
 
+@pytest.fixture(autouse=True)
+def no_pip(monkeypatch) -> list[list[str]]:
+    """Setup installs missing components with pip; no test may reach the
+    network or change the environment it runs in. Calls are recorded
+    instead, and a test that wants pip to "succeed" says so itself."""
+    calls: list[list[str]] = []
+
+    def fake(requirements, log_line):
+        calls.append(list(requirements))
+        return False
+
+    monkeypatch.setattr("launcher.install._pip_install", fake)
+    return calls
+
+
 @pytest.fixture
 def profiles_dir(isolated_config) -> Path:
     return isolated_config / "profiles"
@@ -111,8 +126,17 @@ def gui(tk_root):
 
     CI runs the Linux jobs under Xvfb so these tests actually execute there;
     everywhere else they skip instead of erroring.
+
+    Windows hold reference cycles (widgets bound to their owner's methods), so
+    a closed window's Tk variables and fonts wait for the cyclic collector.
+    Left to chance, that collection can run on a worker thread of the next
+    test, whose Tk call then blocks: the main thread is not in a main loop in
+    a test. Collecting here keeps it on the main thread.
     """
-    return _Gui(pytest.importorskip("tkinter"), tk_root)
+    import gc
+
+    yield _Gui(pytest.importorskip("tkinter"), tk_root)
+    gc.collect()
 
 
 @pytest.fixture

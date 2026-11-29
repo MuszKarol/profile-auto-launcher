@@ -119,7 +119,119 @@ ICONS: dict[str, list[tuple]] = {
     ],
     "chevron-down": [("line", 7, 10, 12, 15, 17, 10)],
     "chevron-right": [("line", 10, 7, 15, 12, 10, 17)],
+    "chevron-up": [("line", 7, 14, 12, 9, 17, 14)],
+    "dots": [("oval", 5, 11, 7, 13), ("oval", 11, 11, 13, 13), ("oval", 17, 11, 19, 13)],
+    "lock": [("rect", 5, 11, 19, 20), ("line", 8, 11, 8, 8, 10, 5, 14, 5, 16, 8, 16, 11)],
+    "bookmark": [("line", 6, 4, 18, 4, 18, 21, 12, 17, 6, 21, 6, 4)],
+    "keyboard": [
+        ("rect", 2, 6, 22, 18),
+        ("line", 6, 10, 7, 10),
+        ("line", 10, 10, 11, 10),
+        ("line", 14, 10, 15, 10),
+        ("line", 18, 10, 19, 10),
+        ("line", 8, 14, 16, 14),
+    ],
+    # ── profiles: one shape per kind of working context ──
+    "code": [("line", 8, 7, 3, 12, 8, 17), ("line", 16, 7, 21, 12, 16, 17)],
+    "briefcase": [
+        ("rect", 3, 7, 21, 20),
+        ("line", 9, 7, 9, 4.5, 15, 4.5, 15, 7),
+        ("line", 3, 12.5, 21, 12.5),
+    ],
+    "target": [("oval", 3, 3, 21, 21), ("oval", 7, 7, 17, 17), ("oval", 11, 11, 13, 13)],
+    "gamepad": [
+        ("line", 6.5, 7, 17.5, 7, 21, 10.5, 21, 14.5, 17.5, 18, 6.5, 18, 3, 14.5, 3, 10.5, 6.5, 7),
+        ("line", 7.5, 10.5, 7.5, 14.5),
+        ("line", 5.5, 12.5, 9.5, 12.5),
+        ("oval", 14.5, 10.5, 15.5, 11.5),
+        ("oval", 16.8, 12.8, 17.8, 13.8),
+    ],
+    "sunset": [
+        ("line", 3, 18, 21, 18),
+        _arc(12, 18, 6, 180, 360),
+        ("line", 12, 5, 12, 8),
+        ("line", 5, 10.5, 7, 12.5),
+        ("line", 19, 10.5, 17, 12.5),
+    ],
+    # ── step types, for the step lists ──
+    "brackets": [("line", 9, 4, 6, 4, 6, 20, 9, 20), ("line", 15, 4, 18, 4, 18, 20, 15, 20)],
+    "x-circle": [("oval", 3, 3, 21, 21), ("line", 9, 9, 15, 15), ("line", 15, 9, 9, 15)],
+    "window": [("rect", 3, 4, 21, 20), ("line", 3, 9, 21, 9)],
+    "globe": [("oval", 3, 3, 21, 21), ("line", 3, 12, 21, 12), ("oval", 8, 3, 16, 21)],
+    "clock": [("oval", 3, 3, 21, 21), ("line", 12, 7, 12, 12, 15, 14)],
+    "file": [("line", 6, 3, 14, 3, 19, 8, 19, 21, 6, 21, 6, 3), ("line", 14, 3, 14, 8, 19, 8)],
+    "bell": [
+        _arc(12, 11, 6, 180, 360),
+        ("line", 6, 11, 6, 16, 4.5, 18, 19.5, 18, 18, 16, 18, 11),
+        ("line", 10.5, 20.5, 13.5, 20.5),
+    ],
 }
+
+# The icon each step type gets in a step list.
+STEP_ICONS = {
+    "app": "window",
+    "command": "terminal",
+    "script": "file",
+    "url": "globe",
+    "http": "globe",
+    "env": "brackets",
+    "kill": "x-circle",
+    "wait": "clock",
+    "wait_for": "clock",
+    "notify": "bell",
+    "profile": "layers",
+    "plugin": "package",
+    "file": "file",
+    "rsync": "sync",
+}
+
+# Words in a profile's name or tags that pick its icon, first match wins.
+_PROFILE_HINTS = (
+    ("code", ("dev", "code", "ide", "build", "docker", "programming")),
+    ("briefcase", ("work", "office", "meeting", "meetings", "email", "mail")),
+    ("target", ("focus", "quiet", "deep-work", "study", "writing")),
+    ("gamepad", ("gaming", "game", "games", "steam", "play", "fun")),
+    ("sunset", ("evening", "night", "home", "routine", "wind-down")),
+)
+
+
+def for_profile(name: str, tags: list[str] | tuple[str, ...] = (), chosen: str = "") -> str:
+    """The icon a profile is drawn with: its own `icon:` if it names one we
+    have, else one guessed from its name and tags, else the stacked sheets."""
+    if chosen in ICONS:
+        return chosen
+    words = {name.lower(), *name.lower().split(), *(tag.lower() for tag in tags)}
+    for icon, hints in _PROFILE_HINTS:
+        if words & set(hints):
+            return icon
+    return "layers"
+
+
+def paint(
+    canvas: tk.Canvas,
+    name: str,
+    x: float,
+    y: float,
+    size: int,
+    colour: str,
+    tags: str | tuple[str, ...] = (),
+) -> None:
+    """Draw icon `name` onto an existing canvas with its top-left at (x, y)."""
+    scale = size / GRID
+    width = max(1.0, STROKE * scale)
+    for shape in ICONS.get(name, []):
+        kind, *points = shape
+        scaled = [
+            value * scale + (x if index % 2 == 0 else y) for index, value in enumerate(points)
+        ]
+        if kind == "line":
+            canvas.create_line(
+                *scaled, fill=colour, width=width, capstyle="round", joinstyle="round", tags=tags
+            )
+        elif kind == "oval":
+            canvas.create_oval(*scaled, outline=colour, width=width, tags=tags)
+        elif kind == "rect":
+            canvas.create_rectangle(*scaled, outline=colour, width=width, tags=tags)
 
 
 def draw(
@@ -139,19 +251,7 @@ def draw(
         borderwidth=0,
         takefocus=0,
     )
-    scale = size / GRID
-    width = max(1.0, STROKE * scale)
-    for shape in ICONS.get(name, []):
-        kind, *points = shape
-        scaled = [value * scale for value in points]
-        if kind == "line":
-            canvas.create_line(
-                *scaled, fill=colour, width=width, capstyle="round", joinstyle="round"
-            )
-        elif kind == "oval":
-            canvas.create_oval(*scaled, outline=colour, width=width)
-        elif kind == "rect":
-            canvas.create_rectangle(*scaled, outline=colour, width=width)
+    paint(canvas, name, 0, 0, size, colour)
     canvas.icon_name = name  # type: ignore[attr-defined]
     return canvas
 

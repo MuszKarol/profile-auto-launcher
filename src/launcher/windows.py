@@ -154,7 +154,7 @@ def _pick_monitor(monitors: list[Rect], spec: dict[str, Any]) -> Rect:
         return monitors[0]
     if 1 <= position <= len(monitors):
         return monitors[position - 1]
-    log.warning("monitor %s not found (%d available) — using the primary", index, len(monitors))
+    log.warning("monitor %s not found (%d available), using the primary", index, len(monitors))
     return monitors[0]
 
 
@@ -560,8 +560,8 @@ def _move_to_space_darwin(pid: int | None, match: str, index: int) -> str:
     """
     if not shutil.which("yabai"):
         raise WindowError(
-            "moving windows between Spaces needs yabai (brew install koekeishiya/formulae/yabai) "
-            "— macOS exposes no public Spaces API"
+            "moving windows between Spaces needs yabai (brew install koekeishiya/formulae/yabai); "
+            "macOS exposes no public Spaces API"
         )
     try:
         payload = json.loads(_run(["yabai", "-m", "query", "--windows"], timeout=10))
