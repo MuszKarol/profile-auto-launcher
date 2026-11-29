@@ -653,7 +653,10 @@ def _cmd_schema(args: argparse.Namespace) -> int:
 
 
 def build_parser() -> argparse.ArgumentParser:
+    from launcher import __version__
+
     parser = argparse.ArgumentParser(prog="palaunch", description="Profile Auto Launcher")
+    parser.add_argument("--version", action="version", version=f"%(prog)s {__version__}")
     sub = parser.add_subparsers(dest="cmd", required=True)
 
     list_p = sub.add_parser("list", help="List available profiles")

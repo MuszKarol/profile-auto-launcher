@@ -1,0 +1,10 @@
+#!/bin/sh
+# Runs as root once the binaries are in /usr/local/bin. Copies the sample
+# profiles and writes the editor schema for the person at the console, the
+# same first-run setup the Windows installer does. The login item stays a
+# choice: `palaunch install` offers it. Never fails the installation.
+user="$(stat -f%Su /dev/console 2>/dev/null || true)"
+if [ -n "$user" ] && [ "$user" != "root" ]; then
+  sudo -u "$user" -H /usr/local/bin/palaunch install --cli --no-autostart >/dev/null 2>&1 || true
+fi
+exit 0

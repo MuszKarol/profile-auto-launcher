@@ -10,6 +10,10 @@ closes it all again.
 
 Windows · Linux · macOS · Python 3.10+ · MIT
 
+[![Release](https://img.shields.io/github/v/release/MuszKarol/profile-auto-launcher?include_prereleases&sort=semver)](https://github.com/MuszKarol/profile-auto-launcher/releases)
+[![CI](https://github.com/MuszKarol/profile-auto-launcher/actions/workflows/ci.yml/badge.svg)](https://github.com/MuszKarol/profile-auto-launcher/actions/workflows/ci.yml)
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
+
 <br>
 
 <img src="docs/screenshots/launcher.png" width="620" alt="The launcher: a search line over the Dev, Evening, Focus, Gaming and Work profiles, each with its icon, hotkey or trigger time, and a footer with Actions and Run">
@@ -20,21 +24,27 @@ Windows · Linux · macOS · Python 3.10+ · MIT
 
 ## Install
 
-| You are on | Do this |
-|---|---|
-| **Windows** | Run `palaunch-setup-<version>.exe` from the [latest release](https://github.com/MuszKarol/profile-auto-launcher/releases). Per-user, no administrator prompt. |
-| **Anything else** | `pip install profile-auto-launcher` then `palaunch install` |
-| **No Python at all** | Unpack the self-contained binary from a [release](https://github.com/MuszKarol/profile-auto-launcher/releases) and run `./palaunch install` |
+Download the installer for your system from the
+[releases page](https://github.com/MuszKarol/profile-auto-launcher/releases).
+Each one has Python and every optional component built in.
 
-`palaunch install` installs whatever optional components are missing (the
-system tray, the global hotkey, secrets and process probes, through pip into
-the same Python), copies the sample profiles, writes the editor schema, adds a
-menu entry and registers the login item. Add `--cli` to skip the window,
-`--no-components` to leave the packages alone, `--uninstall` to undo it. Your
-profiles are never touched either way.
+| You are on | Download | Then |
+|---|---|---|
+| **Windows 10/11** | `palaunch-setup-<version>.exe` | Run it. Per-user, no administrator prompt. |
+| **macOS** | `palaunch-<version>-macos-arm64.pkg` (Apple silicon) or `…-macos-x86_64.pkg` (Intel) | Open it, then run `palaunch install` once. |
+| **Debian, Ubuntu** | `palaunch-<version>-linux-x86_64.deb` | `sudo apt install ./palaunch-<version>-linux-x86_64.deb`, then `palaunch install` |
+| **Other Linux** | `palaunch-<version>-linux-x86_64.tar.gz` | Unpack it and run `./palaunch install` |
+| **Python 3.10+** | | `pip install git+https://github.com/MuszKarol/profile-auto-launcher` then `palaunch install` |
 
-> Debian/Ubuntu need `sudo apt install python3-tk` for the windows. Without it
-> the command line still does everything.
+`palaunch install` copies the sample profiles, writes the editor schema, adds a
+menu entry and registers the login item. Installed with pip, it also adds the
+optional components that are missing (the system tray, the global hotkey,
+secrets and process probes). Add `--cli` to skip the window, `--no-components`
+to leave the packages alone, `--uninstall` to undo it. Your profiles are never
+touched either way.
+
+> Installing with pip on Debian/Ubuntu also needs `sudo apt install python3-tk`
+> for the windows. Without it the command line still does everything.
 
 ---
 

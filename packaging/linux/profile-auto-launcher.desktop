@@ -1,0 +1,15 @@
+[Desktop Entry]
+Type=Application
+Name=Profile Auto Launcher
+GenericName=Launcher
+Comment=Open a whole working context from one profile
+Exec=palaunchw pick
+Icon=profile-auto-launcher
+Terminal=false
+Categories=Utility;
+Keywords=launcher;profile;workspace;automation;
+Actions=manager;
+
+[Desktop Action manager]
+Name=Manager
+Exec=palaunchw settings
